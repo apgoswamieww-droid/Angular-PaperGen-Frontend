@@ -28,6 +28,7 @@ import type {
 import { AdminAuthService } from '../../../core/auth/admin-auth.service';
 import { requiredValidator } from '../../../shared/forms/validators';
 import { Icon } from '../../../shared/icon/icon';
+import { ToastService } from '../../../shared/toast/toast.service';
 
 const TYPE_LABELS: Record<TenantType, string> = {
   school: 'School',
@@ -77,6 +78,7 @@ export class AdminSchoolDetail {
   private readonly adminAuth = inject(AdminAuthService);
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly toast = inject(ToastService);
 
   private readonly id = this.route.snapshot.paramMap.get('id') ?? '';
 
@@ -128,6 +130,10 @@ export class AdminSchoolDetail {
   });
 
   constructor() {
+    if (this.saved()) {
+      this.toast.success('School configuration saved.');
+    }
+
     if (this.canManage()) {
       this.loadPlans();
     }
@@ -183,8 +189,15 @@ export class AdminSchoolDetail {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
-        next: () => this.load(true),
-        error: (error: unknown) => this.actionError.set(this.messageOf(error)),
+        next: () => {
+          this.toast.success(next === 'active' ? 'School activated.' : 'School suspended.');
+          this.load(true);
+        },
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.actionError.set(message);
+          this.toast.error(message);
+        },
       });
   }
 
@@ -210,9 +223,14 @@ export class AdminSchoolDetail {
       .subscribe({
         next: (invite) => {
           this.resent.set(invite);
+          this.toast.success('Setup link resent.');
           this.load(true);
         },
-        error: (error: unknown) => this.actionError.set(this.messageOf(error)),
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.actionError.set(message);
+          this.toast.error(message);
+        },
       });
   }
 
@@ -238,9 +256,14 @@ export class AdminSchoolDetail {
       .subscribe({
         next: (result) => {
           this.resetLink.set(result);
+          this.toast.success('Password reset link sent.');
           this.load(true);
         },
-        error: (error: unknown) => this.actionError.set(this.messageOf(error)),
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.actionError.set(message);
+          this.toast.error(message);
+        },
       });
   }
 
@@ -266,9 +289,14 @@ export class AdminSchoolDetail {
       .subscribe({
         next: (result) => {
           this.seedResult.set(result);
+          this.toast.success('Master data seeded.');
           this.load(true);
         },
-        error: (error: unknown) => this.actionError.set(this.messageOf(error)),
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.actionError.set(message);
+          this.toast.error(message);
+        },
       });
   }
 
@@ -354,9 +382,14 @@ export class AdminSchoolDetail {
         next: () => {
           this.billingOpen.set(false);
           this.billingNotice.set('Billing updated.');
+          this.toast.success('Billing updated.');
           this.load(true);
         },
-        error: (error: unknown) => this.billingError.set(this.messageOf(error)),
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.billingError.set(message);
+          this.toast.error(message);
+        },
       });
   }
 
@@ -397,9 +430,14 @@ export class AdminSchoolDetail {
       .subscribe({
         next: () => {
           this.billingNotice.set('Renewal date updated.');
+          this.toast.success('Renewal date updated.');
           this.load(true);
         },
-        error: (error: unknown) => this.billingError.set(this.messageOf(error)),
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.billingError.set(message);
+          this.toast.error(message);
+        },
       });
   }
 

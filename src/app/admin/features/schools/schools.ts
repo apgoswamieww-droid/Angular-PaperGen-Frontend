@@ -17,6 +17,7 @@ import type {
 } from '../../../core/api/admin-schools.types';
 import { AdminAuthService } from '../../../core/auth/admin-auth.service';
 import { Icon } from '../../../shared/icon/icon';
+import { ToastService } from '../../../shared/toast/toast.service';
 
 type StatusFilter = 'all' | 'active' | 'suspended';
 
@@ -36,6 +37,7 @@ export class Schools {
   private readonly adminSchools = inject(AdminSchoolsService);
   private readonly adminAuth = inject(AdminAuthService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly toast = inject(ToastService);
 
   protected readonly query = signal('');
   protected readonly statusFilter = signal<StatusFilter>('all');
@@ -110,11 +112,19 @@ export class Schools {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
-        next: (updated) =>
+        next: (updated) => {
           this.schools.update((list) =>
             list.map((item) => (item.id === updated.id ? updated : item)),
-          ),
-        error: (error: unknown) => this.actionError.set(this.messageOf(error)),
+          );
+          this.toast.success(
+            updated.status === 'active' ? 'School activated.' : 'School suspended.',
+          );
+        },
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.actionError.set(message);
+          this.toast.error(message);
+        },
       });
   }
 
@@ -134,8 +144,15 @@ export class Schools {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
-        next: (result) => this.actionNotice.set(result),
-        error: (error: unknown) => this.actionError.set(this.messageOf(error)),
+        next: (result) => {
+          this.actionNotice.set(result);
+          this.toast.success('Password reset link sent.');
+        },
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.actionError.set(message);
+          this.toast.error(message);
+        },
       });
   }
 

@@ -5,12 +5,18 @@
         <app-icon name="arrow-right" />
         Back to question bank
       </a>
-      <h1>{{ editing ? 'Edit question' : 'Add question' }}</h1>
+      <h1>
+        {{
+          editing ? 'Edit question' : translatingExisting ? 'Generate translation' : 'Add question'
+        }}
+      </h1>
       <p>
         {{
           editing
             ? 'Update the question, answer key or classification.'
-            : 'Write a question and classify it for paper generation.'
+            : translatingExisting
+              ? 'Create a linked second-language version while keeping curriculum and answer key aligned.'
+              : 'Write a question and classify it for paper generation.'
         }}
       </p>
     </div>
@@ -51,6 +57,78 @@
         </p>
       }
 
+      @if (translatingExisting && sourceQuestion(); as source) {
+        <section class="card bilingual-source-card" data-testid="source-question-card">
+          <div class="section-head">
+            <div>
+              <h2>Source question ({{ languageLabel(source.language ?? 'en') }})</h2>
+              <p>
+                Review the original question below or click Auto-Translate to draft the
+                {{ languageLabel(targetLanguage()) }} version using FreeLLMAPI.
+              </p>
+            </div>
+            <button
+              type="button"
+              class="btn-primary"
+              data-testid="auto-translate-source-btn"
+              [disabled]="translating()"
+              (click)="autoTranslateSecondary()"
+            >
+              <app-icon name="globe" />
+              {{
+                translating()
+                  ? 'Translating…'
+                  : 'Auto-translate to ' + languageLabel(targetLanguage())
+              }}
+            </button>
+          </div>
+          @if (translationError(); as translationError) {
+            <p class="field__error math-status--error" role="alert">{{ translationError }}</p>
+          }
+          <div class="paper-preview">
+            <div class="paper-preview__prompt">
+              <app-math-content [content]="source.text" />
+            </div>
+            @if (source.options.length > 0) {
+              <ol class="paper-preview__options">
+                @for (option of source.options; track $index) {
+                  <li>
+                    <span class="paper-preview__key">{{ option.key }}</span>
+                    <span class="paper-preview__option">
+                      <app-math-content [content]="option.text" align="left" />
+                    </span>
+                  </li>
+                }
+              </ol>
+            }
+          </div>
+        </section>
+      }
+
+      @if (editing && linkedTranslations().length > 0) {
+        <section class="card bilingual-sync-banner" data-testid="bilingual-sync-banner">
+          <div class="bilingual-sync-banner__body">
+            <app-icon name="globe" />
+            <span>
+              Linked translations active ({{ linkedTranslations().length }}). Updating type,
+              difficulty, Bloom level, status, source, tags or correct options auto-syncs across
+              linked versions.
+            </span>
+          </div>
+          <div class="bilingual-sync-banner__links">
+            @for (linked of linkedTranslations(); track linked.id) {
+              <a
+                class="btn-ghost"
+                [routerLink]="['/questions', linked.id, 'edit']"
+                [attr.data-testid]="'edit-linked-' + linked.language"
+              >
+                Edit {{ languageLabel(linked.language) }}
+              </a>
+            }
+          </div>
+        </section>
+      }
+
       <section class="card preview-card" data-testid="question-preview">
         <div class="section-head">
           <div>
@@ -80,7 +158,7 @@
                 <li>
                   <span class="paper-preview__key">{{ option.key }}</span>
                   <span class="paper-preview__option">
-                    <app-math-content [content]="option.text" />
+                    <app-math-content [content]="option.text" align="left" />
                   </span>
                 </li>
               }
@@ -672,9 +750,249 @@
         </div>
       </section>
 
+      @if (!editing && !translatingExisting) {
+        <section class="card form-card bilingual-card" data-testid="bilingual-section">
+          <div class="section-head">
+            <div>
+              <h2>Second language version <span class="optional">(optional)</span></h2>
+              <p>
+                Keep only {{ languageLabel(primaryLanguage()) }}, or turn this on to create a linked
+                {{ languageLabel(targetLanguage()) }} version at the same time.
+              </p>
+            </div>
+            <label class="bilingual-switch">
+              <input
+                type="checkbox"
+                data-testid="bilingual-toggle"
+                [checked]="bilingualEnabled()"
+                (change)="onBilingualToggle($any($event.target).checked)"
+              />
+              <span>Generate {{ languageLabel(targetLanguage()) }} version</span>
+            </label>
+          </div>
+
+          @if (bilingualEnabled()) {
+            <div class="bilingual-panel" [formGroup]="secondaryForm" data-testid="bilingual-panel">
+              <div class="bilingual-toolbar">
+                <span class="bilingual-direction">
+                  <app-icon name="globe" />
+                  {{ languageLabel(primaryLanguage()) }}
+                  <app-icon name="arrow-right" />
+                  {{ languageLabel(targetLanguage()) }}
+                </span>
+
+                <div class="bilingual-toolbar__actions">
+                  @if (translationMeta(); as meta) {
+                    <span class="bilingual-meta"> {{ meta.provider }} ({{ meta.model }}) </span>
+                  }
+                  <button
+                    type="button"
+                    class="btn-primary"
+                    data-testid="auto-translate-btn"
+                    [disabled]="translating()"
+                    (click)="autoTranslateSecondary()"
+                  >
+                    <app-icon name="globe" />
+                    {{ translating() ? 'Translating…' : 'Auto-translate via FreeLLMAPI' }}
+                  </button>
+                </div>
+              </div>
+
+              @if (translationError(); as translationError) {
+                <p class="action-error" role="alert" data-testid="translation-error">
+                  <app-icon name="alert-circle" />
+                  <span class="notice-body">{{ translationError }}</span>
+                </p>
+              }
+
+              <div class="form-grid">
+                <label class="field">
+                  <span class="field__label">Target medium <span class="required">*</span></span>
+                  <select
+                    formControlName="mediumId"
+                    data-testid="secondary-medium"
+                    (change)="onSecondaryMediumChange()"
+                  >
+                    <option value="">Select medium</option>
+                    @for (medium of secondaryMediumOptions(); track medium.id) {
+                      <option [value]="medium.id">{{ medium.name }}</option>
+                    }
+                  </select>
+                </label>
+
+                <label class="field">
+                  <span class="field__label">Target standard <span class="required">*</span></span>
+                  <select
+                    formControlName="standardId"
+                    data-testid="secondary-standard"
+                    (change)="onSecondaryStandardChange()"
+                  >
+                    <option value="">Select standard</option>
+                    @for (standard of secondaryStandardOptions(); track standard.id) {
+                      <option [value]="standard.id">{{ standard.name }}</option>
+                    }
+                  </select>
+                </label>
+
+                <label class="field">
+                  <span class="field__label">Target subject <span class="required">*</span></span>
+                  <select
+                    formControlName="subjectId"
+                    data-testid="secondary-subject"
+                    (change)="onSecondarySubjectChange()"
+                  >
+                    <option value="">Select subject</option>
+                    @for (subject of secondarySubjectOptions(); track subject.id) {
+                      <option [value]="subject.id">{{ subject.name }}</option>
+                    }
+                  </select>
+                </label>
+
+                <label class="field">
+                  <span class="field__label">Target chapter <span class="required">*</span></span>
+                  <select
+                    formControlName="chapterId"
+                    data-testid="secondary-chapter"
+                    (change)="onSecondaryChapterChange()"
+                  >
+                    <option value="">Select chapter</option>
+                    @for (chapter of secondaryChapterOptions(); track chapter.id) {
+                      <option [value]="chapter.id">{{ chapter.name }}</option>
+                    }
+                  </select>
+                </label>
+
+                <label class="field">
+                  <span class="field__label"
+                    >Target topic <span class="optional">(optional)</span></span
+                  >
+                  <select
+                    formControlName="topicId"
+                    data-testid="secondary-topic"
+                    [disabled]="secondarySelectedChapter() === '' || secondaryTopicsLoading()"
+                  >
+                    <option value="">
+                      {{ secondaryTopicsLoading() ? 'Loading topics…' : 'No specific topic' }}
+                    </option>
+                    @for (topic of secondaryTopicOptions(); track topic.id) {
+                      <option [value]="topic.id">{{ topic.name }}</option>
+                    }
+                  </select>
+                </label>
+
+                <label class="field">
+                  <span class="field__label">Translation status</span>
+                  <select formControlName="status" data-testid="secondary-status">
+                    <option value="inactive">Inactive (Draft for review)</option>
+                    <option value="active">Active (Verified)</option>
+                  </select>
+                </label>
+              </div>
+
+              <label class="field">
+                <span class="field__label">
+                  {{ languageLabel(targetLanguage()) }} question prompt
+                  <span class="required">*</span>
+                </span>
+                <textarea
+                  formControlName="text"
+                  rows="4"
+                  maxlength="5000"
+                  data-testid="secondary-question-text"
+                  placeholder="Auto-translate or type the question in the second language…"
+                  (input)="markSecondaryVerified()"
+                ></textarea>
+              </label>
+
+              @if (secondaryOptions.length > 0) {
+                <div
+                  class="option-list"
+                  formArrayName="options"
+                  data-testid="secondary-option-list"
+                >
+                  <span class="field__label">{{ languageLabel(targetLanguage()) }} options</span>
+                  @for (option of secondaryOptions.controls; track option; let index = $index) {
+                    <div class="option-row option-row--secondary" [formGroup]="option">
+                      <span
+                        class="option-correct option-correct--readonly"
+                        [class.is-checked]="option.controls.isCorrect.value"
+                      >
+                        <app-icon name="check" />
+                      </span>
+                      <input class="option-key" formControlName="key" maxlength="5" readonly />
+                      <input
+                        class="option-text"
+                        formControlName="text"
+                        maxlength="1000"
+                        [attr.data-testid]="'secondary-option-text-' + index"
+                        [placeholder]="
+                          languageLabel(targetLanguage()) + ' option ' + optionLetter(index)
+                        "
+                        (input)="markSecondaryVerified()"
+                      />
+                    </div>
+                  }
+                </div>
+              }
+
+              <div class="form-grid form-grid--two">
+                <label class="field">
+                  <span class="field__label">Translated answer key</span>
+                  <textarea
+                    formControlName="answer"
+                    rows="3"
+                    maxlength="5000"
+                    data-testid="secondary-answer"
+                    (input)="markSecondaryVerified()"
+                  ></textarea>
+                </label>
+                <label class="field">
+                  <span class="field__label">Translated explanation</span>
+                  <textarea
+                    formControlName="explanation"
+                    rows="3"
+                    maxlength="5000"
+                    data-testid="secondary-explanation"
+                    (input)="markSecondaryVerified()"
+                  ></textarea>
+                </label>
+              </div>
+
+              <div class="paper-preview" data-testid="secondary-preview">
+                <div class="paper-preview__meta">
+                  <span>{{ languageLabel(targetLanguage()) }} preview</span>
+                </div>
+                @if (secondaryPreview().text.trim() !== '') {
+                  <div class="paper-preview__prompt" data-testid="secondary-preview-prompt">
+                    <app-math-content [content]="secondaryPreview().text" />
+                  </div>
+                  @if (secondaryPreview().options.length > 0) {
+                    <ol class="paper-preview__options">
+                      @for (option of secondaryPreview().options; track $index) {
+                        <li>
+                          <span class="paper-preview__key">{{ option.key }}</span>
+                          <span class="paper-preview__option">
+                            <app-math-content [content]="option.text" align="left" />
+                          </span>
+                        </li>
+                      }
+                    </ol>
+                  }
+                } @else {
+                  <p class="paper-preview__placeholder">
+                    Click Auto-translate or type above to preview
+                    {{ languageLabel(targetLanguage()) }}.
+                  </p>
+                }
+              </div>
+            </div>
+          }
+        </section>
+      }
+
       <footer class="form-actions">
         <a class="btn-ghost" routerLink="/questions">Cancel</a>
-        @if (!editing) {
+        @if (!editing && !translatingExisting) {
           <button
             type="button"
             class="btn-ghost"
@@ -693,7 +1011,11 @@
               ? 'Saving&hellip;'
               : editing
                 ? 'Save changes'
-                : 'Create question'
+                : translatingExisting
+                  ? 'Save translation'
+                  : bilingualEnabled()
+                    ? 'Create bilingual questions'
+                    : 'Create question'
           }}
         </button>
       </footer>

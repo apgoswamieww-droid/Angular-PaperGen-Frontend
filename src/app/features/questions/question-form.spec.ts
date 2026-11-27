@@ -12,6 +12,7 @@ import type { QuestionRecord } from '../../core/api/questions.types';
 import type { StandardRecord } from '../../core/api/standards.types';
 import type { SubjectRecord } from '../../core/api/subjects.types';
 import type { TopicRecord, TopicsPage } from '../../core/api/topics.types';
+import { ToastService } from '../../shared/toast/toast.service';
 import { QuestionForm } from './question-form';
 
 const MEDIUMS: MediumRecord[] = [
@@ -269,7 +270,10 @@ describe('QuestionForm', () => {
     router = TestBed.inject(Router);
   });
 
-  afterEach(() => httpMock.verify());
+  afterEach(() => {
+    TestBed.inject(ToastService).close();
+    httpMock.verify();
+  });
 
   function createForm(): void {
     fixture = TestBed.createComponent(QuestionForm);
@@ -280,8 +284,21 @@ describe('QuestionForm', () => {
     return fixture.nativeElement as HTMLElement;
   }
 
-  function flushMasters(): void {
-    for (const [url, page] of MASTER_REQUESTS) {
+  function flushMasters(
+    mediums: MediumRecord[] = MEDIUMS,
+    standards: StandardRecord[] = STANDARDS,
+    subjects: SubjectRecord[] = SUBJECTS,
+    chapters: ChapterRecord[] = CHAPTERS,
+  ): void {
+    const requests: Array<[string, object]> = [
+      ['/api/mediums', masterPage(mediums)],
+      ['/api/standards', masterPage(standards)],
+      ['/api/subjects', masterPage(subjects)],
+      ['/api/chapters', masterPage(chapters)],
+      ...MASTER_REQUESTS.slice(4),
+    ];
+
+    for (const [url, page] of requests) {
       httpMock.expectOne((request) => request.url === url && request.method === 'GET').flush(page);
     }
   }
@@ -640,5 +657,170 @@ describe('QuestionForm', () => {
     expect(element().querySelector<HTMLSelectElement>('[data-testid="ocr-language"]')?.value).toBe(
       'eng+guj',
     );
+  });
+
+  it('auto-translates and creates opt-in bilingual questions with FreeLLMAPI draft', () => {
+    createForm();
+    flushMasters(
+      [
+        ...MEDIUMS,
+        {
+          id: 'med2',
+          name: 'Gujarati',
+          code: 'gu',
+          status: 'active',
+          createdAt: '2026-10-01T10:00:00.000Z',
+          updatedAt: '2026-10-01T10:00:00.000Z',
+          deletedAt: null,
+        },
+      ],
+      [
+        ...STANDARDS,
+        {
+          id: 's2',
+          name: 'ધોરણ ૧',
+          mediumId: 'med2',
+          mediumName: 'Gujarati',
+          order: 1,
+          equivalenceKey: 'std-1',
+          status: 'active',
+          createdAt: '2026-10-01T10:00:00.000Z',
+          updatedAt: '2026-10-01T10:00:00.000Z',
+          deletedAt: null,
+        },
+      ],
+      [
+        ...SUBJECTS,
+        {
+          id: 'sub2',
+          name: 'ગણિત',
+          standardId: 's2',
+          standardName: 'ધોરણ ૧',
+          mediumId: 'med2',
+          mediumName: 'Gujarati',
+          order: 1,
+          equivalenceKey: 'std-1-sub-1',
+          status: 'active',
+          createdAt: '2026-10-01T10:00:00.000Z',
+          updatedAt: '2026-10-01T10:00:00.000Z',
+          deletedAt: null,
+        },
+      ],
+      [
+        { ...CHAPTERS[0], equivalenceKey: 'std-1-sub-1-ch-1' },
+        {
+          id: 'ch2',
+          name: 'સંખ્યા પદ્ધતિ',
+          subjectId: 'sub2',
+          subjectName: 'ગણિત',
+          standardId: 's2',
+          standardName: 'ધોરણ ૧',
+          mediumId: 'med2',
+          mediumName: 'Gujarati',
+          referenceType: 'ncert',
+          order: 1,
+          equivalenceKey: 'std-1-sub-1-ch-1',
+          status: 'active',
+          createdAt: '2026-10-01T10:00:00.000Z',
+          updatedAt: '2026-10-01T10:00:00.000Z',
+          deletedAt: null,
+        },
+      ],
+    );
+    flushTopics();
+
+    setInput('question-text', 'Find $x + 2 = 5$');
+    setInput('question-answer', '$3$');
+
+    const toggle = element().querySelector<HTMLInputElement>('[data-testid="bilingual-toggle"]');
+
+    if (toggle === null) {
+      throw new Error('Bilingual toggle not found');
+    }
+
+    toggle.checked = true;
+    toggle.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    httpMock
+      .expectOne((req) => req.url === '/api/topics' && req.params.get('chapterId') === 'ch2')
+      .flush({
+        items: [],
+        total: 0,
+        page: 1,
+        pageSize: 50,
+        summary: { active: 0, inactive: 0, deleted: 0 },
+      });
+    fixture.detectChanges();
+
+    expect(
+      element().querySelector<HTMLSelectElement>('[data-testid="secondary-chapter"]')?.value,
+    ).toBe('ch2');
+
+    element().querySelector<HTMLButtonElement>('[data-testid="auto-translate-btn"]')?.click();
+
+    const translateReq = httpMock.expectOne('/api/questions/translate-draft');
+
+    expect(translateReq.request.method).toBe('POST');
+    translateReq.flush({
+      text: '$x + 2 = 5$ ઉકેલો',
+      options: [],
+      answer: '$3$',
+      explanation: '',
+      provider: 'free_llm_router',
+      model: 'auto',
+      targetMapping: {
+        targetLanguage: 'gu',
+        mediumId: 'med2',
+        mediumName: 'Gujarati',
+        standardId: 's2',
+        standardName: 'ધોરણ ૧',
+        subjectId: 'sub2',
+        subjectName: 'ગણિત',
+        chapterId: 'ch2',
+        chapterName: 'સંખ્યા પદ્ધતિ',
+        topicId: null,
+        topicName: null,
+        matchedBy: 'equivalenceKey',
+      },
+    });
+    httpMock
+      .expectOne((req) => req.url === '/api/topics' && req.params.get('chapterId') === 'ch2')
+      .flush({
+        items: [],
+        total: 0,
+        page: 1,
+        pageSize: 50,
+        summary: { active: 0, inactive: 0, deleted: 0 },
+      });
+    fixture.detectChanges();
+
+    expect(
+      element().querySelector<HTMLTextAreaElement>('[data-testid="secondary-question-text"]')
+        ?.value,
+    ).toBe('$x + 2 = 5$ ઉકેલો');
+    expect(
+      element().querySelector('[data-testid="secondary-preview-prompt"] .katex'),
+    ).not.toBeNull();
+
+    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    element().querySelector<HTMLButtonElement>('[data-testid="save-question"]')?.click();
+
+    const saveReq = httpMock.expectOne('/api/questions/bilingual');
+
+    expect(saveReq.request.method).toBe('POST');
+    expect(saveReq.request.body).toMatchObject({
+      primary: { text: 'Find $x + 2 = 5$', chapterId: 'ch1', status: 'active' },
+      secondary: { text: '$x + 2 = 5$ ઉકેલો', chapterId: 'ch2', status: 'inactive' },
+      secondaryTranslationStatus: 'ai_draft',
+    });
+
+    saveReq.flush({
+      primary: { ...QUESTION, id: 'q1' },
+      secondary: { ...QUESTION, id: 'q2', language: 'gu', chapterId: 'ch2', status: 'inactive' },
+      translationGroupId: 'grp1',
+    });
+    expect(navigateSpy).toHaveBeenCalledWith(['/questions', 'q1'], expect.anything());
   });
 });

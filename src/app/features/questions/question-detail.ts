@@ -10,10 +10,15 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 import { QuestionsService } from '../../core/api/questions.service';
-import type { QuestionOption, QuestionRecord } from '../../core/api/questions.types';
+import type {
+  QuestionLanguage,
+  QuestionOption,
+  QuestionRecord,
+} from '../../core/api/questions.types';
 import { AuthService } from '../../core/auth/auth.service';
 import { Icon } from '../../shared/icon/icon';
 import { MathContent } from '../../shared/math/math-content';
+import { ToastService } from '../../shared/toast/toast.service';
 
 @Component({
   selector: 'app-question-detail',
@@ -28,25 +33,56 @@ export class QuestionDetail {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly toast = inject(ToastService);
 
   private readonly questionId = this.route.snapshot.paramMap.get('id') ?? '';
 
   protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
-  protected readonly actionError = signal<string | null>(null);
-  protected readonly notice = signal<string | null>(
-    (this.router.getCurrentNavigation()?.extras.state?.['notice'] as string | undefined) ?? null,
-  );
   protected readonly busy = signal(false);
   protected readonly confirmDelete = signal(false);
   protected readonly question = signal<QuestionRecord | null>(null);
+  protected readonly linkedRecord = signal<QuestionRecord | null>(null);
+  protected readonly linkedLoading = signal(false);
+  protected readonly compareMode = signal(false);
 
   protected readonly canManage = computed(() => this.auth.can('questions.manage'));
   protected readonly correctOptions = computed(() =>
     (this.question()?.options ?? []).filter((option) => option.isCorrect),
   );
+  protected readonly ownLanguage = computed<QuestionLanguage>(() => {
+    const q = this.question();
+
+    if (q === null) {
+      return 'en';
+    }
+
+    if (q.language) {
+      return q.language;
+    }
+
+    const name = q.mediumName.trim().toLowerCase();
+
+    return name.includes('guj') || q.mediumName.includes('ગુજરાતી') ? 'gu' : 'en';
+  });
+  protected readonly primaryLinked = computed(
+    () => this.question()?.linkedTranslations?.[0] ?? null,
+  );
+  protected readonly missingTargetLanguage = computed<QuestionLanguage | null>(() => {
+    if (this.primaryLinked() !== null) {
+      return null;
+    }
+
+    return this.ownLanguage() === 'en' ? 'gu' : 'en';
+  });
 
   constructor() {
+    const navigationNotice = this.router.getCurrentNavigation()?.extras.state?.['notice'];
+
+    if (typeof navigationNotice === 'string') {
+      this.toast.success(navigationNotice);
+    }
+
     this.load();
   }
 
@@ -54,21 +90,41 @@ export class QuestionDetail {
     this.load();
   }
 
-  protected dismissNotice(): void {
-    this.notice.set(null);
-  }
-
-  protected dismissError(): void {
-    this.actionError.set(null);
-  }
-
   protected requestDelete(): void {
-    this.actionError.set(null);
     this.confirmDelete.set(true);
   }
 
   protected cancelDelete(): void {
     this.confirmDelete.set(false);
+  }
+
+  protected languageLabel(language: QuestionLanguage): string {
+    return language === 'gu' ? 'Gujarati (ગુજરાતી)' : 'English';
+  }
+
+  protected toggleCompare(): void {
+    const next = !this.compareMode();
+    this.compareMode.set(next);
+
+    if (!next) {
+      return;
+    }
+
+    const linked = this.primaryLinked();
+
+    if (linked !== null && this.linkedRecord()?.id !== linked.id && !this.linkedLoading()) {
+      this.linkedLoading.set(true);
+      this.questionsApi
+        .get(linked.id)
+        .pipe(
+          finalize(() => this.linkedLoading.set(false)),
+          takeUntilDestroyed(this.destroyRef),
+        )
+        .subscribe({
+          next: (record) => this.linkedRecord.set(record),
+          error: (error: unknown) => this.toast.error(this.messageOf(error)),
+        });
+    }
   }
 
   protected toggleStatus(): void {
@@ -81,8 +137,6 @@ export class QuestionDetail {
     const next = question.status === 'active' ? 'inactive' : 'active';
 
     this.busy.set(true);
-    this.actionError.set(null);
-    this.notice.set(null);
 
     this.questionsApi
       .update(question.id, { status: next })
@@ -93,9 +147,9 @@ export class QuestionDetail {
       .subscribe({
         next: (updated) => {
           this.question.set(updated);
-          this.notice.set(next === 'active' ? 'Question activated.' : 'Question deactivated.');
+          this.toast.success(next === 'active' ? 'Question activated.' : 'Question deactivated.');
         },
-        error: (error: unknown) => this.actionError.set(this.messageOf(error)),
+        error: (error: unknown) => this.toast.error(this.messageOf(error)),
       });
   }
 
@@ -107,7 +161,6 @@ export class QuestionDetail {
     }
 
     this.busy.set(true);
-    this.actionError.set(null);
 
     this.questionsApi
       .restore(question.id)
@@ -118,9 +171,9 @@ export class QuestionDetail {
       .subscribe({
         next: (updated) => {
           this.question.set(updated);
-          this.notice.set('Question restored.');
+          this.toast.success('Question restored.');
         },
-        error: (error: unknown) => this.actionError.set(this.messageOf(error)),
+        error: (error: unknown) => this.toast.error(this.messageOf(error)),
       });
   }
 
@@ -132,7 +185,6 @@ export class QuestionDetail {
     }
 
     this.busy.set(true);
-    this.actionError.set(null);
 
     this.questionsApi
       .remove(question.id)
@@ -146,7 +198,7 @@ export class QuestionDetail {
             state: { notice: 'Question deleted.' },
           });
         },
-        error: (error: unknown) => this.actionError.set(this.messageOf(error)),
+        error: (error: unknown) => this.toast.error(this.messageOf(error)),
       });
   }
 
@@ -190,7 +242,11 @@ export class QuestionDetail {
       )
       .subscribe({
         next: (question) => this.question.set(question),
-        error: (error: unknown) => this.error.set(this.messageOf(error)),
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.error.set(message);
+          this.toast.error(message);
+        },
       });
   }
 

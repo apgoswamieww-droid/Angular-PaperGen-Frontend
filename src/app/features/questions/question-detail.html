@@ -1,6 +1,6 @@
 <section class="page">
   <header class="page__head">
-    <div>
+    <div class="page__head-main">
       <a class="back-link" routerLink="/questions" data-testid="back-to-questions">
         <app-icon name="arrow-right" />
         Back to question bank
@@ -8,66 +8,10 @@
       <h1>Question details</h1>
       <p>Review the prompt, answer key and curriculum placement.</p>
     </div>
-  </header>
 
-  @if (loading()) {
-    <div class="state" role="status">
-      <span class="spinner" aria-hidden="true"></span>
-      <p>Loading question&hellip;</p>
-    </div>
-  } @else if (error(); as error) {
-    <div class="state state--error" role="alert">
-      <app-icon name="alert-circle" />
-      <p>{{ error }}</p>
-      <button type="button" class="btn-ghost" (click)="retry()">Try again</button>
-    </div>
-  } @else if (question(); as question) {
-    @if (notice(); as notice) {
-      <p class="action-notice action-notice--success" role="status" data-testid="notice">
-        <app-icon name="check" />
-        <span class="notice-body">{{ notice }}</span>
-        <button type="button" class="notice-dismiss" (click)="dismissNotice()">
-          <app-icon name="x" />
-          <span class="sr-only">Dismiss</span>
-        </button>
-      </p>
-    }
-
-    @if (actionError(); as actionError) {
-      <p class="action-error" role="alert" data-testid="action-error">
-        <app-icon name="alert-circle" />
-        <span class="notice-body">{{ actionError }}</span>
-        <button type="button" class="notice-dismiss" (click)="dismissError()">
-          <app-icon name="x" />
-          <span class="sr-only">Dismiss</span>
-        </button>
-      </p>
-    }
-
-    @if (question.deletedAt !== null) {
-      <p class="deleted-banner">
-        <app-icon name="alert-circle" />
-        This question is in the recycle bin. Restore it to use it in papers again.
-      </p>
-    }
-
-    <section class="card detail-hero">
-      <div class="detail-hero__body">
-        <div class="badge-row">
-          <span [class]="'pill pill--' + question.status">{{ question.status }}</span>
-          <span class="pill pill--neutral">{{ question.questionTypeName }}</span>
-        </div>
-        <p class="question-prompt" data-testid="question-prompt">
-          <app-math-content [content]="question.text" />
-        </p>
-        <p class="question-location">
-          <app-icon name="book-open" />
-          {{ location(question) }}
-        </p>
-      </div>
-
+    @if (!loading() && !error() && question(); as question) {
       @if (canManage()) {
-        <div class="detail-hero__actions">
+        <div class="page__actions">
           @if (question.deletedAt !== null) {
             <button
               type="button"
@@ -80,6 +24,17 @@
               {{ busy() ? 'Restoring&hellip;' : 'Restore' }}
             </button>
           } @else {
+            @if (missingTargetLanguage(); as targetLang) {
+              <a
+                class="btn-ghost"
+                [routerLink]="['/questions/new']"
+                [queryParams]="{ translateFrom: question.id }"
+                data-testid="generate-translation-btn"
+              >
+                <app-icon name="globe" />
+                Generate {{ targetLang === 'gu' ? 'Gujarati' : 'English' }}
+              </a>
+            }
             <a
               class="btn-primary"
               [routerLink]="['/questions', question.id, 'edit']"
@@ -127,178 +82,350 @@
           }
         </div>
       }
-    </section>
+    }
+  </header>
 
-    <section class="card detail-card" data-testid="question-options">
-      <div class="section-head">
-        <div>
-          <h2>Options</h2>
-          <p>Correct options are highlighted below.</p>
+  @if (loading()) {
+    <section class="card">
+      <div class="state" role="status">
+        <span class="spinner" aria-hidden="true"></span>
+        <p>Loading question&hellip;</p>
+      </div>
+    </section>
+  } @else if (error(); as error) {
+    <section class="card">
+      <div class="state state--error" role="alert">
+        <app-icon name="alert-circle" />
+        <p>{{ error }}</p>
+        <button type="button" class="btn-ghost" (click)="retry()">Try again</button>
+      </div>
+    </section>
+  } @else if (question(); as question) {
+    @if (question.deletedAt !== null) {
+      <p class="banner banner--warning">
+        <app-icon name="alert-circle" />
+        <span class="banner__body">
+          This question is in the recycle bin. Restore it to use it in papers again.
+        </span>
+      </p>
+    }
+
+    @if (primaryLinked(); as linked) {
+      <div class="bilingual-bar card" data-testid="detail-bilingual-bar">
+        <div class="bilingual-bar__tabs">
+          <span class="pill pill--neutral"> Current: {{ languageLabel(ownLanguage()) }} </span>
+          <a
+            class="btn-ghost"
+            [routerLink]="['/questions', linked.id]"
+            data-testid="switch-linked-language"
+          >
+            <app-icon name="globe" />
+            Open {{ languageLabel(linked.language) }} version
+            @if (linked.translationStatus === 'ai_draft') {
+              (Draft)
+            }
+          </a>
         </div>
-        @if (correctOptions().length > 0) {
-          <span class="pill pill--correct"> {{ correctOptions().length }} correct </span>
-        }
+        <button
+          type="button"
+          class="btn-ghost"
+          data-testid="compare-bilingual-btn"
+          (click)="toggleCompare()"
+        >
+          {{ compareMode() ? 'Hide comparison' : 'Compare side-by-side' }}
+        </button>
       </div>
 
-      @if (question.options.length > 0) {
-        <ol class="option-list">
-          @for (option of question.options; track $index) {
-            <li class="option-item" [class.is-correct]="option.isCorrect">
-              <span class="option-key">{{ optionLabel(option) }}</span>
-              <span class="option-body">
-                <app-math-content [content]="option.text" />
-              </span>
-              @if (option.isCorrect) {
-                <span class="correct-tag">
-                  <app-icon name="check" />
-                  Correct answer
-                </span>
-              }
-            </li>
+      @if (compareMode()) {
+        <section class="card compare-card" data-testid="bilingual-compare-card">
+          @if (linkedLoading()) {
+            <div class="state" role="status">
+              <span class="spinner" aria-hidden="true"></span>
+              <p>Loading linked {{ languageLabel(linked.language) }} question&hellip;</p>
+            </div>
+          } @else if (linkedRecord(); as twin) {
+            <div class="compare-grid">
+              <div class="compare-pane">
+                <h3>{{ languageLabel(ownLanguage()) }}</h3>
+                <div class="question-prompt">
+                  <app-math-content [content]="question.text" />
+                </div>
+                @if (question.options.length > 0) {
+                  <ol class="compare-options">
+                    @for (option of question.options; track $index) {
+                      <li [class.is-correct]="option.isCorrect">
+                        <strong>{{ optionLabel(option) }}.</strong>
+                        <app-math-content [content]="option.text" align="left" />
+                      </li>
+                    }
+                  </ol>
+                }
+              </div>
+
+              <div class="compare-pane">
+                <h3>{{ languageLabel(linked.language) }}</h3>
+                <div class="question-prompt">
+                  <app-math-content [content]="twin.text" />
+                </div>
+                @if (twin.options.length > 0) {
+                  <ol class="compare-options">
+                    @for (option of twin.options; track $index) {
+                      <li [class.is-correct]="option.isCorrect">
+                        <strong>{{ optionLabel(option) }}.</strong>
+                        <app-math-content [content]="option.text" align="left" />
+                      </li>
+                    }
+                  </ol>
+                }
+              </div>
+            </div>
           }
-        </ol>
-      } @else {
-        <div class="empty empty--compact">
-          <app-icon name="list" />
-          <p>No options. This is a written-answer question.</p>
-        </div>
+        </section>
       }
-    </section>
+    }
 
-    <div class="detail-grid">
-      <section class="card detail-card">
-        <h2>Classification</h2>
-        <dl class="meta-list">
-          <div>
-            <dt>Medium</dt>
-            <dd>{{ question.mediumName }}</dd>
-          </div>
-          <div>
-            <dt>Standard</dt>
-            <dd>{{ question.standardName }}</dd>
-          </div>
-          <div>
-            <dt>Subject</dt>
-            <dd>{{ question.subjectName }}</dd>
-          </div>
-          <div>
-            <dt>Chapter</dt>
-            <dd>{{ question.chapterName }}</dd>
-          </div>
-          <div>
-            <dt>Topic</dt>
-            <dd>{{ question.topicName ?? 'Not specified' }}</dd>
-          </div>
-          <div>
-            <dt>Question type</dt>
-            <dd>{{ question.questionTypeName }}</dd>
-          </div>
-          <div>
-            <dt>Difficulty</dt>
-            <dd>{{ question.difficultyLevelName }}</dd>
-          </div>
-          <div>
-            <dt>Bloom level</dt>
-            <dd>{{ question.bloomLevelName ?? 'Not specified' }}</dd>
-          </div>
-        </dl>
-      </section>
-
-      <section class="card detail-card">
-        <h2>Record</h2>
-        <dl class="meta-list">
-          <div>
-            <dt>Status</dt>
-            <dd>{{ question.status }}</dd>
-          </div>
-          <div>
-            <dt>Options</dt>
-            <dd>{{ question.options.length }}</dd>
-          </div>
-          <div>
-            <dt>Answer key</dt>
-            <dd>{{ question.hasAnswer ? 'Ready' : 'Missing' }}</dd>
-          </div>
-          <div>
-            <dt>Source</dt>
-            <dd>{{ question.source === '' ? 'Not provided' : question.source }}</dd>
-          </div>
-          <div>
-            <dt>Tags</dt>
-            <dd>
-              @if (question.tags.length > 0) {
-                <span class="tag-list">
-                  @for (tag of question.tags; track tag) {
-                    <span class="tag">{{ tag }}</span>
-                  }
-                </span>
-              } @else {
-                None
+    <div class="detail-layout">
+      <div class="detail-main">
+        <section class="card prompt-card">
+          <div class="prompt-card__head">
+            <div class="badge-row">
+              <span [class]="'pill pill--' + question.status">{{ question.status }}</span>
+              <span class="pill pill--neutral">{{ question.questionTypeName }}</span>
+              <span class="pill pill--soft">{{ question.difficultyLevelName }}</span>
+              @if (question.bloomLevelName !== null) {
+                <span class="pill pill--neutral">{{ question.bloomLevelName }}</span>
               }
-            </dd>
+            </div>
+            <span class="prompt-card__summary">
+              @if (question.options.length > 0) {
+                {{ question.options.length }} options
+              } @else {
+                Written answer
+              }
+              <span class="meta-dot" aria-hidden="true"></span>
+              {{ question.hasAnswer ? 'Answer key ready' : 'No answer key' }}
+            </span>
           </div>
-        </dl>
-      </section>
+
+          <div class="question-surface">
+            <span class="question-surface__label">Question prompt</span>
+            <p class="question-prompt" data-testid="question-prompt">
+              <app-math-content [content]="question.text" />
+            </p>
+          </div>
+
+          <div class="curriculum-bar" aria-label="Curriculum placement">
+            <app-icon name="book-open" />
+            <span class="curriculum-bar__item">{{ question.mediumName }}</span>
+            <span class="curriculum-bar__sep" aria-hidden="true">/</span>
+            <span class="curriculum-bar__item">{{ question.standardName }}</span>
+            <span class="curriculum-bar__sep" aria-hidden="true">/</span>
+            <span class="curriculum-bar__item">{{ question.subjectName }}</span>
+            <span class="curriculum-bar__sep" aria-hidden="true">/</span>
+            <span class="curriculum-bar__item curriculum-bar__item--strong">
+              {{ location(question) }}
+            </span>
+          </div>
+        </section>
+
+        <section class="card detail-card" data-testid="question-options">
+          <div class="section-head">
+            <div>
+              <h2>Options</h2>
+              <p>Correct options are highlighted below.</p>
+            </div>
+            @if (correctOptions().length > 0) {
+              <span class="pill pill--correct">{{ correctOptions().length }} correct</span>
+            }
+          </div>
+
+          @if (question.options.length > 0) {
+            <ol class="option-list">
+              @for (option of question.options; track $index) {
+                <li class="option-item" [class.is-correct]="option.isCorrect">
+                  <span class="option-key">{{ optionLabel(option) }}</span>
+                  <span class="option-body">
+                    <app-math-content [content]="option.text" align="left" />
+                  </span>
+                  @if (option.isCorrect) {
+                    <span class="correct-tag">
+                      <app-icon name="check" />
+                      Correct answer
+                    </span>
+                  }
+                </li>
+              }
+            </ol>
+          } @else {
+            <div class="empty-inline">
+              <app-icon name="list" />
+              <p>No options. This is a written-answer question.</p>
+            </div>
+          }
+        </section>
+
+        <section class="card detail-card">
+          <div class="section-head">
+            <div>
+              <h2>Answer &amp; explanation</h2>
+              <p>Reference key and solution notes for teachers and evaluators.</p>
+            </div>
+          </div>
+
+          <div class="answer-grid">
+            <div class="answer-panel" [class.answer-panel--ready]="question.answer !== ''">
+              <h3>Answer key</h3>
+              @if (question.answer === '') {
+                <p class="muted-text">No written answer. See the correct options above.</p>
+              } @else {
+                <p class="answer-text">
+                  <app-math-content [content]="question.answer" />
+                </p>
+              }
+            </div>
+
+            <div class="answer-panel">
+              <h3>Explanation</h3>
+              @if (question.explanation === '') {
+                <p class="muted-text">No explanation provided.</p>
+              } @else {
+                <p class="answer-text">
+                  <app-math-content [content]="question.explanation" />
+                </p>
+              }
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <aside class="detail-sidebar" aria-label="Question metadata">
+        <section class="card detail-card">
+          <h2>Classification</h2>
+          <dl class="kv-list">
+            <div class="kv-list__row">
+              <dt>Medium</dt>
+              <dd>{{ question.mediumName }}</dd>
+            </div>
+            <div class="kv-list__row">
+              <dt>Standard</dt>
+              <dd>{{ question.standardName }}</dd>
+            </div>
+            <div class="kv-list__row">
+              <dt>Subject</dt>
+              <dd>{{ question.subjectName }}</dd>
+            </div>
+            <div class="kv-list__row">
+              <dt>Chapter</dt>
+              <dd>{{ question.chapterName }}</dd>
+            </div>
+            <div class="kv-list__row">
+              <dt>Topic</dt>
+              <dd>{{ question.topicName ?? 'Not specified' }}</dd>
+            </div>
+            <div class="kv-list__row">
+              <dt>Question type</dt>
+              <dd>{{ question.questionTypeName }}</dd>
+            </div>
+            <div class="kv-list__row">
+              <dt>Difficulty</dt>
+              <dd>{{ question.difficultyLevelName }}</dd>
+            </div>
+            <div class="kv-list__row">
+              <dt>Bloom level</dt>
+              <dd>{{ question.bloomLevelName ?? 'Not specified' }}</dd>
+            </div>
+          </dl>
+        </section>
+
+        <section class="card detail-card">
+          <h2>Record</h2>
+          <dl class="kv-list">
+            <div class="kv-list__row">
+              <dt>Status</dt>
+              <dd>
+                <span [class]="'pill pill--' + question.status">{{ question.status }}</span>
+              </dd>
+            </div>
+            <div class="kv-list__row">
+              <dt>Options</dt>
+              <dd>{{ question.options.length }}</dd>
+            </div>
+            <div class="kv-list__row">
+              <dt>Answer key</dt>
+              <dd>
+                <span [class]="question.hasAnswer ? 'pill pill--correct' : 'pill pill--neutral'">
+                  {{ question.hasAnswer ? 'Ready' : 'Missing' }}
+                </span>
+              </dd>
+            </div>
+            <div class="kv-list__row">
+              <dt>Source</dt>
+              <dd>{{ question.source === '' ? 'Not provided' : question.source }}</dd>
+            </div>
+            <div class="kv-list__row kv-list__row--stack">
+              <dt>Tags</dt>
+              <dd>
+                @if (question.tags.length > 0) {
+                  <span class="tag-list">
+                    @for (tag of question.tags; track tag) {
+                      <span class="tag">{{ tag }}</span>
+                    }
+                  </span>
+                } @else {
+                  <span class="muted-inline">None</span>
+                }
+              </dd>
+            </div>
+          </dl>
+        </section>
+
+        <section class="card detail-card" data-testid="question-audit">
+          <div class="section-head">
+            <div>
+              <h2>Audit trail</h2>
+              <p>Creation and latest update history.</p>
+            </div>
+          </div>
+
+          <dl class="audit-list">
+            <div class="audit-item">
+              <span class="audit-item__dot" aria-hidden="true"></span>
+              <div class="audit-item__content">
+                <div class="audit-item__row">
+                  <dt>Created by</dt>
+                  <dd>{{ question.createdByName ?? 'Not available' }}</dd>
+                </div>
+                <div class="audit-item__row audit-item__row--sub">
+                  <dt>Created at</dt>
+                  <dd>{{ dateTimeLabel(question.createdAt) }}</dd>
+                </div>
+              </div>
+            </div>
+
+            <div class="audit-item">
+              <span class="audit-item__dot audit-item__dot--muted" aria-hidden="true"></span>
+              <div class="audit-item__content">
+                <div class="audit-item__row">
+                  <dt>Updated by</dt>
+                  <dd>{{ question.updatedByName ?? 'Not available' }}</dd>
+                </div>
+                <div class="audit-item__row audit-item__row--sub">
+                  <dt>Updated at</dt>
+                  <dd>{{ dateTimeLabel(question.updatedAt) }}</dd>
+                </div>
+              </div>
+            </div>
+          </dl>
+        </section>
+      </aside>
     </div>
-
-    <section class="card detail-card">
-      <h2>Answer &amp; explanation</h2>
-
-      <div class="answer-block">
-        <h3>Answer key</h3>
-        @if (question.answer === '') {
-          <p class="muted-text">No written answer. See the correct options above.</p>
-        } @else {
-          <p class="answer-text">
-            <app-math-content [content]="question.answer" />
-          </p>
-        }
-      </div>
-
-      <div class="answer-block">
-        <h3>Explanation</h3>
-        @if (question.explanation === '') {
-          <p class="muted-text">No explanation provided.</p>
-        } @else {
-          <p class="answer-text">
-            <app-math-content [content]="question.explanation" />
-          </p>
-        }
-      </div>
-    </section>
-
-    <section class="card detail-card" data-testid="question-audit">
-      <div class="section-head">
-        <div>
-          <h2>Audit trail</h2>
-          <p>Who created and last updated this question.</p>
-        </div>
-      </div>
-
-      <dl class="meta-list">
-        <div>
-          <dt>Created by</dt>
-          <dd>{{ question.createdByName ?? 'Not available' }}</dd>
-        </div>
-        <div>
-          <dt>Created at</dt>
-          <dd>{{ dateTimeLabel(question.createdAt) }}</dd>
-        </div>
-        <div>
-          <dt>Updated by</dt>
-          <dd>{{ question.updatedByName ?? 'Not available' }}</dd>
-        </div>
-        <div>
-          <dt>Updated at</dt>
-          <dd>{{ dateTimeLabel(question.updatedAt) }}</dd>
-        </div>
-      </dl>
-    </section>
   } @else {
-    <div class="state state--error" role="alert">
-      <app-icon name="alert-circle" />
-      <p>Question not found.</p>
-      <a class="btn-ghost" routerLink="/questions">Back to question bank</a>
-    </div>
+    <section class="card">
+      <div class="state state--error" role="alert">
+        <app-icon name="alert-circle" />
+        <p>Question not found.</p>
+        <a class="btn-ghost" routerLink="/questions">Back to question bank</a>
+      </div>
+    </section>
   }
 </section>

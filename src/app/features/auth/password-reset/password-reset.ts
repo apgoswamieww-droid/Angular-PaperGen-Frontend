@@ -7,6 +7,7 @@ import type { ApiError } from '../../../core/api/api-error.interceptor';
 import { AuthService } from '../../../core/auth/auth.service';
 import { emailValidator, requiredValidator } from '../../../shared/forms/validators';
 import { Icon } from '../../../shared/icon/icon';
+import { ToastService } from '../../../shared/toast/toast.service';
 
 const PASSWORD_MIN_LENGTH = 8;
 
@@ -23,6 +24,7 @@ export class PasswordReset {
   private readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly toast = inject(ToastService);
 
   protected readonly mode: Mode = this.route.snapshot.data['mode'] === 'reset' ? 'reset' : 'forgot';
   protected readonly token = (this.route.snapshot.queryParamMap.get('token') ?? '').trim();
@@ -109,8 +111,14 @@ export class PasswordReset {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
-        next: () => this.sent.set(true),
-        error: (error: ApiError) => this.formError.set(error.message),
+        next: () => {
+          this.sent.set(true);
+          this.toast.success('Reset link sent if an account matches that email.');
+        },
+        error: (error: ApiError) => {
+          this.formError.set(error.message);
+          this.toast.error(error.message);
+        },
       });
   }
 
@@ -128,7 +136,9 @@ export class PasswordReset {
     }
 
     if (password.value !== confirmPassword.value) {
-      this.formError.set('Passwords do not match.');
+      const message = 'Passwords do not match.';
+      this.formError.set(message);
+      this.toast.error(message);
       return;
     }
 
@@ -141,8 +151,14 @@ export class PasswordReset {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
-        next: () => this.sent.set(true),
-        error: (error: ApiError) => this.formError.set(error.message),
+        next: () => {
+          this.sent.set(true);
+          this.toast.success('Password updated. You can sign in now.');
+        },
+        error: (error: ApiError) => {
+          this.formError.set(error.message);
+          this.toast.error(error.message);
+        },
       });
   }
 }

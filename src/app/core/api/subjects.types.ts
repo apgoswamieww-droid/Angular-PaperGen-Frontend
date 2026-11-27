@@ -10,6 +10,7 @@ export interface SubjectRecord {
   mediumId: string;
   mediumName: string;
   order: number;
+  equivalenceKey?: string | null;
   status: SubjectStatus;
   createdAt: string;
   updatedAt: string;
@@ -45,6 +46,7 @@ export interface CreateSubjectRequest {
   name: string;
   standardId: string;
   order: number;
+  equivalenceKey?: string | null;
   status?: SubjectStatus;
 }
 
@@ -52,5 +54,6 @@ export interface UpdateSubjectRequest {
   name?: string;
   standardId?: string;
   order?: number;
+  equivalenceKey?: string | null;
   status?: SubjectStatus;
 }

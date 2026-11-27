@@ -725,7 +725,9 @@
 }
 
 .paper-preview__option {
+  flex: 1;
   min-width: 0;
+  text-align: left;
 }
 
 /* ---------- math editor ---------- */
@@ -949,4 +951,113 @@
     width: 100%;
     justify-content: center;
   }
+}
+
+/* ---------- bilingual panel ---------- */
+
+.bilingual-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.45rem 0.75rem;
+  border: 1px solid var(--pg-border);
+  border-radius: 0.625rem;
+  background: #fff;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--pg-ink);
+  cursor: pointer;
+}
+
+.bilingual-switch input {
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--pg-primary);
+}
+
+.bilingual-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--pg-border);
+}
+
+.bilingual-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.bilingual-direction {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.75rem;
+  border-radius: 999px;
+  background: var(--pg-primary-soft, #eef2ff);
+  color: var(--pg-primary);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.bilingual-direction app-icon {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+
+.bilingual-toolbar__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.bilingual-meta {
+  font-size: 0.76rem;
+  color: var(--pg-ink-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.option-row--secondary {
+  grid-template-columns: auto 3.5rem 1fr;
+}
+
+.option-correct--readonly {
+  cursor: default;
+  opacity: 0.85;
+}
+
+.option-correct--readonly.is-checked {
+  border-color: #16a34a;
+  background: #ecfdf3;
+}
+
+.option-correct--readonly.is-checked app-icon {
+  color: #16a34a;
+}
+
+.bilingual-sync-banner {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  background: #f0f9ff;
+  border-color: #bae6fd;
+}
+
+.bilingual-sync-banner__body {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.84rem;
+  color: #075985;
+}
+
+.bilingual-sync-banner__links {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
 }

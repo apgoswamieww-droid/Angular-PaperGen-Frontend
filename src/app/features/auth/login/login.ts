@@ -6,6 +6,7 @@ import { finalize } from 'rxjs';
 import type { ApiError } from '../../../core/api/api-error.interceptor';
 import { AuthService } from '../../../core/auth/auth.service';
 import { emailValidator, requiredValidator } from '../../../shared/forms/validators';
+import { ToastService } from '../../../shared/toast/toast.service';
 
 const PASSWORD_MIN_LENGTH = 8;
 
@@ -20,6 +21,7 @@ export class Login {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly toast = inject(ToastService);
 
   protected readonly year = new Date().getFullYear();
   protected readonly showPassword = signal(false);
@@ -77,9 +79,14 @@ export class Login {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
-        next: (user) =>
-          void this.router.navigateByUrl(user.passwordExpired ? '/settings' : '/dashboard'),
-        error: (error: ApiError) => this.formError.set(error.message),
+        next: (user) => {
+          this.toast.success(`Welcome back, ${user.name}.`);
+          void this.router.navigateByUrl(user.passwordExpired ? '/settings' : '/dashboard');
+        },
+        error: (error: ApiError) => {
+          this.formError.set(error.message);
+          this.toast.error(error.message);
+        },
       });
   }
 }

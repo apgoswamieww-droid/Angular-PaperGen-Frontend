@@ -104,6 +104,17 @@
               <span class="field__error" data-testid="order-error">{{ error }}</span>
             }
           </label>
+          <label class="field">
+            <span class="field__label">Link key</span>
+            <input
+              type="text"
+              formControlName="equivalenceKey"
+              placeholder="std-11-sub-1-ch-1"
+              maxlength="80"
+              autocomplete="off"
+              data-testid="chapter-equivalence-key"
+            />
+          </label>
           <label class="field field--compact">
             <span class="field__label">Status</span>
             <select formControlName="status" data-testid="chapter-status">
@@ -285,6 +296,11 @@
               >
                 <td>
                   <span class="name-cell">{{ chapter.name }}</span>
+                  @if (chapter.equivalenceKey) {
+                    <div>
+                      <span class="pg-equiv-tag">{{ chapter.equivalenceKey }}</span>
+                    </div>
+                  }
                 </td>
                 <td>
                   <span class="standard-cell">
@@ -299,76 +315,89 @@
                 </td>
                 <td>{{ chapter.order }}</td>
                 <td>
-                  <span [class]="'pill pill--' + chapter.status">{{ chapter.status }}</span>
+                  @if (canManage() && chapter.deletedAt === null) {
+                    <button
+                      type="button"
+                      [class]="'pill pill--button pill--' + chapter.status"
+                      [disabled]="busyId() === chapter.id"
+                      [attr.data-action]="chapter.status === 'active' ? 'deactivate' : 'activate'"
+                      [attr.aria-label]="
+                        chapter.status === 'active' ? 'Deactivate chapter' : 'Activate chapter'
+                      "
+                      [pgTooltip]="
+                        chapter.status === 'active' ? 'Click to deactivate' : 'Click to activate'
+                      "
+                      (click)="toggleStatus(chapter)"
+                    >
+                      {{ chapter.status }}
+                    </button>
+                  } @else {
+                    <span [class]="'pill pill--' + chapter.status">{{ chapter.status }}</span>
+                  }
                 </td>
                 <td>{{ dateLabel(chapter.createdAt) }}</td>
                 <td>{{ dateLabel(chapter.updatedAt) }}</td>
                 <td>{{ dateLabel(chapter.deletedAt) }}</td>
                 <td class="row-actions">
-                  @if (chapter.deletedAt !== null) {
-                    @if (canManage()) {
-                      <button
-                        type="button"
-                        class="btn-ghost"
-                        [disabled]="busyId() === chapter.id"
-                        data-action="restore"
-                        (click)="restore(chapter)"
-                      >
-                        @if (busyId() === chapter.id) {
-                          Working&hellip;
-                        } @else {
-                          Restore
-                        }
-                      </button>
-                    } @else {
-                      <span class="deleted-tag">Deleted</span>
-                    }
-                  } @else if (canManage()) {
-                    @if (confirmId() === chapter.id) {
-                      <span class="confirm">
-                        <span class="confirm__text">Delete {{ chapter.name }}?</span>
+                  <div class="pg-action-group">
+                    @if (chapter.deletedAt !== null) {
+                      @if (canManage()) {
                         <button
                           type="button"
-                          class="btn-ghost btn-ghost--danger"
+                          class="pg-icon-btn pg-icon-btn--restore"
                           [disabled]="busyId() === chapter.id"
-                          data-action="confirm-delete"
-                          (click)="confirmDelete(chapter)"
+                          data-action="restore"
+                          aria-label="Restore chapter"
+                          [pgTooltip]="busyId() === chapter.id ? 'Restoring…' : 'Restore chapter'"
+                          (click)="restore(chapter)"
                         >
-                          Confirm
+                          <app-icon name="rotate-cw" />
                         </button>
-                        <button type="button" class="btn-ghost" (click)="cancelDelete()">
-                          Cancel
+                      } @else {
+                        <span class="deleted-tag">Deleted</span>
+                      }
+                    } @else if (canManage()) {
+                      @if (confirmId() === chapter.id) {
+                        <span class="confirm">
+                          <span class="confirm__text">Delete {{ chapter.name }}?</span>
+                          <button
+                            type="button"
+                            class="btn-ghost btn-ghost--danger"
+                            [disabled]="busyId() === chapter.id"
+                            data-action="confirm-delete"
+                            (click)="confirmDelete(chapter)"
+                          >
+                            Confirm
+                          </button>
+                          <button type="button" class="btn-ghost" (click)="cancelDelete()">
+                            Cancel
+                          </button>
+                        </span>
+                      } @else {
+                        <button
+                          type="button"
+                          class="pg-icon-btn pg-icon-btn--edit"
+                          data-action="edit"
+                          aria-label="Edit chapter"
+                          pgTooltip="Edit chapter"
+                          (click)="openEdit(chapter)"
+                        >
+                          <app-icon name="edit" />
                         </button>
-                      </span>
-                    } @else {
-                      <button
-                        type="button"
-                        class="btn-ghost"
-                        data-action="edit"
-                        (click)="openEdit(chapter)"
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        class="btn-ghost"
-                        [disabled]="busyId() === chapter.id"
-                        [attr.data-action]="chapter.status === 'active' ? 'deactivate' : 'activate'"
-                        (click)="toggleStatus(chapter)"
-                      >
-                        {{ chapter.status === 'active' ? 'Deactivate' : 'Activate' }}
-                      </button>
-                      <button
-                        type="button"
-                        class="btn-ghost btn-ghost--danger"
-                        [disabled]="busyId() === chapter.id"
-                        data-action="delete"
-                        (click)="requestDelete(chapter)"
-                      >
-                        Delete
-                      </button>
+                        <button
+                          type="button"
+                          class="pg-icon-btn pg-icon-btn--delete"
+                          [disabled]="busyId() === chapter.id"
+                          data-action="delete"
+                          aria-label="Delete chapter"
+                          pgTooltip="Delete chapter"
+                          (click)="requestDelete(chapter)"
+                        >
+                          <app-icon name="trash" />
+                        </button>
+                      }
                     }
-                  }
+                  </div>
                 </td>
               </tr>
             }

@@ -11,7 +11,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormArray, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { EMPTY, expand, finalize, forkJoin, reduce, type Observable } from 'rxjs';
+import { EMPTY, expand, finalize, forkJoin, map, reduce, type Observable } from 'rxjs';
 import { BloomLevelsService } from '../../core/api/bloom-levels.service';
 import type { BloomLevelRecord } from '../../core/api/bloom-levels.types';
 import { ChaptersService } from '../../core/api/chapters.service';
@@ -24,9 +24,12 @@ import { QuestionTypesService } from '../../core/api/question-types.service';
 import type { QuestionTypeRecord } from '../../core/api/question-types.types';
 import { QuestionsService } from '../../core/api/questions.service';
 import type {
+  LinkedTranslationSummary,
+  QuestionLanguage,
   QuestionOption,
   QuestionRecord,
   QuestionStatus,
+  TranslationStatus,
 } from '../../core/api/questions.types';
 import { StandardsService } from '../../core/api/standards.service';
 import type { StandardRecord } from '../../core/api/standards.types';
@@ -39,6 +42,7 @@ import { Icon } from '../../shared/icon/icon';
 import { MathContent } from '../../shared/math/math-content';
 import { mathTextFromHtml } from '../../shared/math/mathml-paste';
 import { recognizeImage, type OcrLanguage } from '../../shared/ocr/image-ocr';
+import { ToastService } from '../../shared/toast/toast.service';
 
 interface OptionControls {
   key: FormControl<string>;
@@ -109,11 +113,17 @@ export class QuestionForm {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly toast = inject(ToastService);
 
   private readonly questionId = this.route.snapshot.paramMap.get('id');
+  private readonly translateFromId =
+    this.route.snapshot.queryParamMap?.get('translateFrom') ?? null;
   protected readonly editing = this.questionId !== null;
+  protected readonly translatingExisting =
+    this.questionId === null && this.translateFromId !== null;
 
   private topicsRequestId = 0;
+  private secondaryTopicsRequestId = 0;
   private activeOptionIndex: number | null = null;
   private equationTarget: InsertTarget | null = null;
 
@@ -128,10 +138,23 @@ export class QuestionForm {
   protected readonly saveNotice = signal<string | null>(null);
   protected readonly topicsLoading = signal(false);
   protected readonly topicsError = signal<string | null>(null);
+  protected readonly secondaryTopicsLoading = signal(false);
   protected readonly preview = signal<QuestionPreview>({
     text: '',
     options: [],
   });
+  protected readonly secondaryPreview = signal<QuestionPreview>({
+    text: '',
+    options: [],
+  });
+  protected readonly sourceQuestion = signal<QuestionRecord | null>(null);
+  protected readonly linkedTranslations = signal<LinkedTranslationSummary[]>([]);
+  protected readonly currentTranslationStatus = signal<TranslationStatus>('original');
+  protected readonly bilingualEnabled = signal(false);
+  protected readonly translating = signal(false);
+  protected readonly translationError = signal<string | null>(null);
+  protected readonly translationMeta = signal<{ provider: string; model: string } | null>(null);
+  protected readonly secondaryTranslationStatus = signal<TranslationStatus>('verified');
   protected readonly ocrBusy = signal(false);
   protected readonly ocrStatus = signal('');
   protected readonly ocrError = signal<string | null>(null);
@@ -152,6 +175,7 @@ export class QuestionForm {
   protected readonly subjects = signal<SubjectRecord[]>([]);
   protected readonly chapters = signal<ChapterRecord[]>([]);
   protected readonly topics = signal<TopicRecord[]>([]);
+  protected readonly secondaryTopics = signal<TopicRecord[]>([]);
   protected readonly questionTypes = signal<QuestionTypeRecord[]>([]);
   protected readonly difficultyLevels = signal<DifficultyLevelRecord[]>([]);
   protected readonly bloomLevels = signal<BloomLevelRecord[]>([]);
@@ -160,9 +184,20 @@ export class QuestionForm {
   protected readonly selectedStandard = signal('');
   protected readonly selectedSubject = signal('');
   protected readonly selectedChapter = signal('');
+  protected readonly secondarySelectedMedium = signal('');
+  protected readonly secondarySelectedStandard = signal('');
+  protected readonly secondarySelectedSubject = signal('');
+  protected readonly secondarySelectedChapter = signal('');
   protected readonly selectedQuestionType = signal('');
   protected readonly selectedDifficulty = signal('');
   protected readonly selectedBloom = signal('');
+
+  protected readonly primaryLanguage = computed<QuestionLanguage>(() =>
+    this.languageOfMedium(this.selectedMedium()),
+  );
+  protected readonly targetLanguage = computed<QuestionLanguage>(() =>
+    this.primaryLanguage() === 'en' ? 'gu' : 'en',
+  );
 
   protected readonly form = new FormGroup({
     text: new FormControl('', {
@@ -212,6 +247,28 @@ export class QuestionForm {
     status: new FormControl<QuestionStatus>('active', { nonNullable: true }),
   });
 
+  protected readonly secondaryForm = new FormGroup({
+    text: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.maxLength(5000)],
+    }),
+    mediumId: new FormControl('', { nonNullable: true }),
+    standardId: new FormControl('', { nonNullable: true }),
+    subjectId: new FormControl('', { nonNullable: true }),
+    chapterId: new FormControl('', { nonNullable: true }),
+    topicId: new FormControl('', { nonNullable: true }),
+    options: new FormArray<OptionForm>([]),
+    answer: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.maxLength(5000)],
+    }),
+    explanation: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.maxLength(5000)],
+    }),
+    status: new FormControl<QuestionStatus>('inactive', { nonNullable: true }),
+  });
+
   protected readonly mediumOptions = computed(() =>
     this.mediums().filter(
       (medium) => medium.status === 'active' || medium.id === this.selectedMedium(),
@@ -248,6 +305,43 @@ export class QuestionForm {
     ),
   );
 
+  protected readonly secondaryMediumOptions = computed(() =>
+    this.mediums().filter(
+      (medium) => medium.status === 'active' || medium.id === this.secondarySelectedMedium(),
+    ),
+  );
+
+  protected readonly secondaryStandardOptions = computed(() =>
+    this.standards().filter(
+      (standard) =>
+        standard.mediumId === this.secondarySelectedMedium() &&
+        (standard.status === 'active' || standard.id === this.secondarySelectedStandard()),
+    ),
+  );
+
+  protected readonly secondarySubjectOptions = computed(() =>
+    this.subjects().filter(
+      (subject) =>
+        subject.standardId === this.secondarySelectedStandard() &&
+        (subject.status === 'active' || subject.id === this.secondarySelectedSubject()),
+    ),
+  );
+
+  protected readonly secondaryChapterOptions = computed(() =>
+    this.chapters().filter(
+      (chapter) =>
+        chapter.subjectId === this.secondarySelectedSubject() &&
+        (chapter.status === 'active' || chapter.id === this.secondarySelectedChapter()),
+    ),
+  );
+
+  protected readonly secondaryTopicOptions = computed(() =>
+    this.secondaryTopics().filter(
+      (topic) =>
+        topic.status === 'active' || topic.id === this.secondaryForm.controls.topicId.value,
+    ),
+  );
+
   protected readonly questionTypeOptions = computed(() =>
     this.questionTypes().filter(
       (type) => type.status === 'active' || type.id === this.selectedQuestionType(),
@@ -274,6 +368,10 @@ export class QuestionForm {
 
   protected get options(): FormArray<OptionForm> {
     return this.form.controls.options;
+  }
+
+  protected get secondaryOptions(): FormArray<OptionForm> {
+    return this.secondaryForm.controls.options;
   }
 
   protected get canAddOption(): boolean {
@@ -347,6 +445,127 @@ export class QuestionForm {
 
   protected onChapterChange(): void {
     this.form.controls.topicId.setValue('', { emitEvent: false });
+  }
+
+  protected onSecondaryMediumChange(): void {
+    this.secondaryForm.patchValue({ standardId: '', subjectId: '', chapterId: '' });
+    this.secondaryForm.controls.topicId.setValue('', { emitEvent: false });
+  }
+
+  protected onSecondaryStandardChange(): void {
+    this.secondaryForm.patchValue({ subjectId: '', chapterId: '' });
+    this.secondaryForm.controls.topicId.setValue('', { emitEvent: false });
+  }
+
+  protected onSecondarySubjectChange(): void {
+    this.secondaryForm.patchValue({ chapterId: '' });
+    this.secondaryForm.controls.topicId.setValue('', { emitEvent: false });
+  }
+
+  protected onSecondaryChapterChange(): void {
+    this.secondaryForm.controls.topicId.setValue('', { emitEvent: false });
+  }
+
+  protected languageLabel(language: QuestionLanguage): string {
+    return language === 'gu' ? 'Gujarati (ગુજરાતી)' : 'English';
+  }
+
+  protected onBilingualToggle(enabled: boolean): void {
+    this.bilingualEnabled.set(enabled);
+    this.translationError.set(null);
+
+    if (!enabled) {
+      return;
+    }
+
+    this.syncSecondaryOptionsFromPrimary();
+    this.prefillSecondaryMapping(
+      this.form.controls.chapterId.value,
+      this.form.controls.topicId.value || null,
+      this.targetLanguage(),
+    );
+    this.refreshPreview();
+  }
+
+  protected autoTranslateSecondary(): void {
+    if (this.translating()) {
+      return;
+    }
+
+    const sourceRecord = this.sourceQuestion();
+    const isSourceMode = this.translatingExisting && sourceRecord !== null;
+    const primaryValue = this.form.getRawValue();
+    const sourceText = isSourceMode ? sourceRecord.text : primaryValue.text.trim();
+
+    if (sourceText === '') {
+      const message = 'Enter the question prompt first before auto-translating.';
+      this.translationError.set(message);
+      this.toast.error(message);
+      return;
+    }
+
+    const sourceOptions = isSourceMode
+      ? sourceRecord.options
+      : primaryValue.options.map((opt, index) => ({
+          key: opt.key.trim().toUpperCase() || this.optionLetter(index),
+          text: opt.text.trim(),
+          isCorrect: opt.isCorrect,
+        }));
+    const sourceAnswer = isSourceMode ? sourceRecord.answer : primaryValue.answer.trim();
+    const sourceExplanation = isSourceMode
+      ? sourceRecord.explanation
+      : primaryValue.explanation.trim();
+    const sourceChapterId = isSourceMode ? sourceRecord.chapterId : primaryValue.chapterId;
+    const sourceTopicId = isSourceMode ? sourceRecord.topicId : primaryValue.topicId || null;
+    const sourceLanguage: QuestionLanguage = isSourceMode
+      ? (sourceRecord.language ?? this.languageOfMedium(sourceRecord.mediumId))
+      : this.primaryLanguage();
+    const targetLang: QuestionLanguage = sourceLanguage === 'en' ? 'gu' : 'en';
+
+    this.translating.set(true);
+    this.translationError.set(null);
+
+    this.questionsApi
+      .translateDraft({
+        sourceLanguage,
+        targetLanguage: targetLang,
+        text: sourceText,
+        chapterId: sourceChapterId || undefined,
+        topicId: sourceTopicId,
+        options: sourceOptions.filter((opt) => opt.text !== ''),
+        answer: sourceAnswer,
+        explanation: sourceExplanation,
+      })
+      .pipe(
+        finalize(() => this.translating.set(false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: (result) => {
+          this.translationMeta.set({ provider: result.provider, model: result.model });
+
+          if (isSourceMode) {
+            this.applyTranslatedIntoPrimaryForm(result);
+            this.currentTranslationStatus.set('ai_draft');
+          } else {
+            this.applyTranslatedIntoSecondaryForm(result);
+            this.secondaryTranslationStatus.set('ai_draft');
+          }
+
+          this.toast.success(
+            `Draft translated to ${this.languageLabel(targetLang)}. Review and save.`,
+          );
+        },
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.translationError.set(message);
+          this.toast.error(message);
+        },
+      });
+  }
+
+  protected markSecondaryVerified(): void {
+    this.secondaryTranslationStatus.set('verified');
   }
 
   protected retry(): void {
@@ -514,7 +733,9 @@ export class QuestionForm {
     this.form.markAllAsTouched();
 
     if (this.form.invalid) {
-      this.saveError.set('Please complete the required fields before saving.');
+      const message = 'Please complete the required fields before saving.';
+      this.saveError.set(message);
+      this.toast.error(message);
       return;
     }
 
@@ -526,12 +747,16 @@ export class QuestionForm {
     }));
 
     if (options.length > 0 && options.length < 2) {
-      this.saveError.set('Add at least two options, or remove options entirely.');
+      const message = 'Add at least two options, or remove options entirely.';
+      this.saveError.set(message);
+      this.toast.error(message);
       return;
     }
 
     if (options.length > 0 && !options.some((option) => option.isCorrect)) {
-      this.saveError.set('Mark at least one option as correct.');
+      const message = 'Mark at least one option as correct.';
+      this.saveError.set(message);
+      this.toast.error(message);
       return;
     }
 
@@ -539,21 +764,26 @@ export class QuestionForm {
     const hasCorrectOption = options.some((option) => option.isCorrect);
 
     if (value.status === 'active' && answer === '' && !hasCorrectOption) {
-      this.saveError.set(
-        'Active questions need an answer key. Enter an answer or mark a correct option.',
-      );
+      const message =
+        'Active questions need an answer key. Enter an answer or mark a correct option.';
+      this.saveError.set(message);
+      this.toast.error(message);
       return;
     }
 
     const tags = this.parseTags(value.tags);
 
     if (tags.length > TAGS_MAX) {
-      this.saveError.set(`Use ${TAGS_MAX} tags or fewer.`);
+      const message = `Use ${TAGS_MAX} tags or fewer.`;
+      this.saveError.set(message);
+      this.toast.error(message);
       return;
     }
 
     if (tags.some((tag) => tag.length > TAG_MAX_LENGTH)) {
-      this.saveError.set(`Each tag must be ${TAG_MAX_LENGTH} characters or fewer.`);
+      const message = `Each tag must be ${TAG_MAX_LENGTH} characters or fewer.`;
+      this.saveError.set(message);
+      this.toast.error(message);
       return;
     }
 
@@ -575,10 +805,56 @@ export class QuestionForm {
     this.savingMode.set(mode);
     this.saving.set(true);
 
-    const request: Observable<QuestionRecord> =
-      this.editing && this.questionId !== null
-        ? this.questionsApi.update(this.questionId, payload)
-        : this.questionsApi.create(payload);
+    let request: Observable<QuestionRecord>;
+
+    if (this.editing && this.questionId !== null) {
+      request = this.questionsApi.update(this.questionId, payload);
+    } else if (this.translatingExisting && this.translateFromId !== null) {
+      const source = this.sourceQuestion();
+      const targetLang: QuestionLanguage = source
+        ? (source.language ?? this.languageOfMedium(source.mediumId)) === 'en'
+          ? 'gu'
+          : 'en'
+        : this.primaryLanguage();
+
+      request = this.questionsApi.generateTranslation(this.translateFromId, {
+        targetLanguage: targetLang,
+        targetChapterId: payload.chapterId,
+        targetTopicId: payload.topicId,
+        text: payload.text,
+        options: payload.options,
+        answer: payload.answer,
+        explanation: payload.explanation,
+        status: payload.status,
+        translationStatus:
+          this.currentTranslationStatus() === 'ai_draft' && payload.status === 'active'
+            ? 'verified'
+            : this.currentTranslationStatus(),
+      });
+    } else if (this.bilingualEnabled()) {
+      const secondaryPayload = this.validateAndBuildSecondaryPayload(payload);
+
+      if (secondaryPayload === null) {
+        this.saving.set(false);
+        this.savingMode.set(null);
+        return;
+      }
+
+      const secondaryStatus =
+        this.secondaryTranslationStatus() === 'ai_draft' && secondaryPayload.status === 'active'
+          ? 'verified'
+          : this.secondaryTranslationStatus();
+
+      request = this.questionsApi
+        .createBilingual({
+          primary: payload,
+          secondary: secondaryPayload,
+          secondaryTranslationStatus: secondaryStatus,
+        })
+        .pipe(map((res) => res.primary));
+    } else {
+      request = this.questionsApi.create(payload);
+    }
 
     request
       .pipe(
@@ -592,17 +868,31 @@ export class QuestionForm {
         next: (question) => {
           if (mode === 'new') {
             this.resetForNextQuestion();
-            this.saveNotice.set('Question created. Add another when you are ready.');
+            const message = this.bilingualEnabled()
+              ? 'Bilingual questions created. Add another when you are ready.'
+              : 'Question created. Add another when you are ready.';
+            this.saveNotice.set(message);
+            this.toast.success(message);
             return;
           }
 
           void this.router.navigate(['/questions', question.id], {
             state: {
-              notice: this.editing ? 'Question updated.' : 'Question created.',
+              notice: this.editing
+                ? 'Question updated.'
+                : this.translatingExisting
+                  ? 'Translation created and linked.'
+                  : this.bilingualEnabled()
+                    ? 'Bilingual questions created.'
+                    : 'Question created.',
             },
           });
         },
-        error: (error: unknown) => this.saveError.set(this.messageOf(error)),
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.saveError.set(message);
+          this.toast.error(message);
+        },
       });
   }
 
@@ -630,6 +920,11 @@ export class QuestionForm {
       { emitEvent: false },
     );
     this.options.clear();
+    this.secondaryOptions.clear();
+    this.secondaryForm.patchValue({ text: '', answer: '', explanation: '', status: 'inactive' });
+    this.secondaryTranslationStatus.set('verified');
+    this.translationMeta.set(null);
+    this.translationError.set(null);
     this.activeOptionIndex = null;
     this.ocrBusy.set(false);
     this.ocrStatus.set('');
@@ -656,6 +951,27 @@ export class QuestionForm {
           next: ({ masters, question }) => {
             this.applyMasters(masters);
             this.fillForm(question);
+            this.loading.set(false);
+          },
+          error: (error: unknown) => {
+            this.loadError.set(this.messageOf(error));
+            this.loading.set(false);
+          },
+        });
+
+      return;
+    }
+
+    if (this.translatingExisting && this.translateFromId !== null) {
+      forkJoin({
+        masters: masters$,
+        source: this.questionsApi.get(this.translateFromId),
+      })
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({
+          next: ({ masters, source }) => {
+            this.applyMasters(masters);
+            this.prefillFromSourceQuestion(source);
             this.loading.set(false);
           },
           error: (error: unknown) => {
@@ -823,6 +1139,8 @@ export class QuestionForm {
     this.selectedQuestionType.set(question.questionTypeId);
     this.selectedDifficulty.set(question.difficultyLevelId);
     this.selectedBloom.set(question.bloomLevelId ?? '');
+    this.linkedTranslations.set(question.linkedTranslations ?? []);
+    this.currentTranslationStatus.set(question.translationStatus ?? 'original');
     this.form.controls.topicId.setValue(question.topicId ?? '', {
       emitEvent: false,
     });
@@ -837,7 +1155,11 @@ export class QuestionForm {
     this.form.valueChanges
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => this.refreshPreview());
+    this.secondaryForm.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.refreshSecondaryPreview());
     this.refreshPreview();
+    this.refreshSecondaryPreview();
   }
 
   private refreshPreview(): void {
@@ -850,6 +1172,21 @@ export class QuestionForm {
       }));
 
     this.preview.set({
+      text: value.text,
+      options,
+    });
+  }
+
+  private refreshSecondaryPreview(): void {
+    const value = this.secondaryForm.getRawValue();
+    const options = value.options
+      .filter((option) => option.text.trim() !== '')
+      .map((option, index) => ({
+        key: option.key.trim() || this.optionLetter(index),
+        text: option.text,
+      }));
+
+    this.secondaryPreview.set({
       text: value.text,
       options,
     });
@@ -1068,6 +1405,23 @@ export class QuestionForm {
         this.form.controls.topicId.setValue('', { emitEvent: false });
         this.loadTopics(value);
       });
+
+    this.secondaryForm.controls.mediumId.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((value) => this.secondarySelectedMedium.set(value));
+    this.secondaryForm.controls.standardId.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((value) => this.secondarySelectedStandard.set(value));
+    this.secondaryForm.controls.subjectId.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((value) => this.secondarySelectedSubject.set(value));
+    this.secondaryForm.controls.chapterId.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((value) => {
+        this.secondarySelectedChapter.set(value);
+        this.secondaryForm.controls.topicId.setValue('', { emitEvent: false });
+        this.loadSecondaryTopics(value);
+      });
   }
 
   private resetHierarchy(level: 'standard' | 'subject' | 'chapter'): void {
@@ -1082,7 +1436,7 @@ export class QuestionForm {
     this.form.controls.topicId.setValue('', { emitEvent: false });
   }
 
-  private loadTopics(chapterId: string): void {
+  private loadTopics(chapterId: string, preferredTopicId?: string | null): void {
     const requestId = ++this.topicsRequestId;
 
     this.topics.set([]);
@@ -1119,6 +1473,14 @@ export class QuestionForm {
           }
 
           this.topics.set(topics);
+
+          if (preferredTopicId) {
+            const matched = topics.find((t) => t.id === preferredTopicId);
+
+            if (matched !== undefined) {
+              this.form.controls.topicId.setValue(matched.id, { emitEvent: false });
+            }
+          }
         },
         error: () => {
           if (requestId === this.topicsRequestId) {
@@ -1185,5 +1547,421 @@ export class QuestionForm {
 
   private messageOf(error: unknown): string {
     return (error as { message?: string }).message ?? 'Something went wrong. Please try again.';
+  }
+
+  private languageOfMedium(mediumId: string): QuestionLanguage {
+    const medium = this.mediums().find((entry) => entry.id === mediumId);
+
+    if (medium === undefined) {
+      return 'en';
+    }
+
+    const code = medium.code?.trim().toLowerCase();
+
+    if (code === 'gu') {
+      return 'gu';
+    }
+
+    if (code === 'en') {
+      return 'en';
+    }
+
+    const normalized = medium.name.trim().toLowerCase();
+
+    return normalized.includes('guj') || medium.name.includes('ગુજરાતી') ? 'gu' : 'en';
+  }
+
+  private syncSecondaryOptionsFromPrimary(): void {
+    const primary = this.options.getRawValue();
+    const existing = this.secondaryOptions.getRawValue();
+
+    this.secondaryOptions.clear();
+    primary.forEach((opt, index) => {
+      this.secondaryOptions.push(
+        this.createOption({
+          key: opt.key.trim().toUpperCase() || this.optionLetter(index),
+          text: existing[index]?.text ?? '',
+          isCorrect: opt.isCorrect,
+        }),
+      );
+    });
+  }
+
+  private prefillFromSourceQuestion(source: QuestionRecord): void {
+    this.sourceQuestion.set(source);
+    const sourceLang: QuestionLanguage = source.language ?? this.languageOfMedium(source.mediumId);
+    const targetLang: QuestionLanguage = sourceLang === 'en' ? 'gu' : 'en';
+    const mapping = this.findLocalTargetMapping(source.chapterId, targetLang);
+
+    this.form.patchValue(
+      {
+        mediumId: mapping.mediumId,
+        standardId: mapping.standardId,
+        subjectId: mapping.subjectId,
+        chapterId: mapping.chapterId,
+        questionTypeId: source.questionTypeId,
+        difficultyLevelId: source.difficultyLevelId,
+        bloomLevelId: source.bloomLevelId ?? '',
+        source: source.source,
+        tags: source.tags.join(', '),
+        status: 'inactive',
+      },
+      { emitEvent: false },
+    );
+
+    this.selectedMedium.set(mapping.mediumId);
+    this.selectedStandard.set(mapping.standardId);
+    this.selectedSubject.set(mapping.subjectId);
+    this.selectedChapter.set(mapping.chapterId);
+    this.selectedQuestionType.set(source.questionTypeId);
+    this.selectedDifficulty.set(source.difficultyLevelId);
+    this.selectedBloom.set(source.bloomLevelId ?? '');
+    this.currentTranslationStatus.set('verified');
+
+    this.options.clear();
+    source.options.forEach((opt) =>
+      this.options.push(
+        this.createOption({
+          key: opt.key,
+          text: '',
+          isCorrect: opt.isCorrect,
+        }),
+      ),
+    );
+
+    if (mapping.chapterId !== '') {
+      this.loadTopics(mapping.chapterId, source.topicId);
+    }
+
+    this.refreshPreview();
+  }
+
+  private findLocalTargetMapping(
+    sourceChapterId: string,
+    targetLang: QuestionLanguage,
+  ): { mediumId: string; standardId: string; subjectId: string; chapterId: string } {
+    const targetMedium =
+      this.mediums().find(
+        (m) => m.status === 'active' && this.languageOfMedium(m.id) === targetLang,
+      ) ?? this.mediums().find((m) => this.languageOfMedium(m.id) === targetLang);
+
+    if (targetMedium === undefined) {
+      return { mediumId: '', standardId: '', subjectId: '', chapterId: '' };
+    }
+
+    const sourceChapter = this.chapters().find((c) => c.id === sourceChapterId);
+    const sourceSubject = sourceChapter
+      ? this.subjects().find((s) => s.id === sourceChapter.subjectId)
+      : undefined;
+    const sourceStandard = sourceSubject
+      ? this.standards().find((s) => s.id === sourceSubject.standardId)
+      : undefined;
+
+    const targetStandards = this.standards().filter(
+      (s) => s.mediumId === targetMedium.id && s.status === 'active',
+    );
+    const targetSubjects = this.subjects().filter(
+      (s) => targetStandards.some((st) => st.id === s.standardId) && s.status === 'active',
+    );
+    const targetChapters = this.chapters().filter(
+      (c) => targetSubjects.some((sub) => sub.id === c.subjectId) && c.status === 'active',
+    );
+
+    let matchedChapter = sourceChapter?.equivalenceKey
+      ? targetChapters.find((c) => c.equivalenceKey === sourceChapter.equivalenceKey)
+      : undefined;
+
+    if (matchedChapter === undefined && sourceStandard && sourceSubject && sourceChapter) {
+      const matchedStandard =
+        (sourceStandard.equivalenceKey
+          ? targetStandards.find((s) => s.equivalenceKey === sourceStandard.equivalenceKey)
+          : undefined) ??
+        targetStandards.find(
+          (s) =>
+            s.name.trim().toLowerCase() === sourceStandard.name.trim().toLowerCase() ||
+            s.order === sourceStandard.order,
+        );
+      const matchedSubject =
+        (sourceSubject.equivalenceKey
+          ? targetSubjects.find((s) => s.equivalenceKey === sourceSubject.equivalenceKey)
+          : undefined) ??
+        (matchedStandard
+          ? targetSubjects.find(
+              (s) => s.standardId === matchedStandard.id && s.order === sourceSubject.order,
+            )
+          : undefined);
+
+      if (matchedSubject !== undefined) {
+        matchedChapter = targetChapters.find(
+          (c) => c.subjectId === matchedSubject.id && c.order === sourceChapter.order,
+        );
+      }
+    }
+
+    if (matchedChapter === undefined) {
+      const fallbackStandard = targetStandards[0];
+      const fallbackSubject = fallbackStandard
+        ? targetSubjects.find((s) => s.standardId === fallbackStandard.id)
+        : undefined;
+
+      return {
+        mediumId: targetMedium.id,
+        standardId: fallbackStandard?.id ?? '',
+        subjectId: fallbackSubject?.id ?? '',
+        chapterId: '',
+      };
+    }
+
+    const matchedSubject = targetSubjects.find((s) => s.id === matchedChapter.subjectId);
+    const matchedStandard = matchedSubject
+      ? targetStandards.find((s) => s.id === matchedSubject.standardId)
+      : undefined;
+
+    return {
+      mediumId: targetMedium.id,
+      standardId: matchedStandard?.id ?? '',
+      subjectId: matchedSubject?.id ?? '',
+      chapterId: matchedChapter.id,
+    };
+  }
+
+  private prefillSecondaryMapping(
+    sourceChapterId: string,
+    sourceTopicId: string | null,
+    targetLang: QuestionLanguage,
+  ): void {
+    const mapping = this.findLocalTargetMapping(sourceChapterId, targetLang);
+
+    this.secondaryForm.patchValue(
+      {
+        mediumId: mapping.mediumId,
+        standardId: mapping.standardId,
+        subjectId: mapping.subjectId,
+        chapterId: mapping.chapterId,
+      },
+      { emitEvent: false },
+    );
+    this.secondarySelectedMedium.set(mapping.mediumId);
+    this.secondarySelectedStandard.set(mapping.standardId);
+    this.secondarySelectedSubject.set(mapping.subjectId);
+    this.secondarySelectedChapter.set(mapping.chapterId);
+
+    if (mapping.chapterId !== '') {
+      this.loadSecondaryTopics(mapping.chapterId, sourceTopicId);
+    }
+  }
+
+  private applyTranslatedIntoSecondaryForm(result: {
+    text: string;
+    options: QuestionOption[];
+    answer: string;
+    explanation: string;
+    targetMapping: {
+      mediumId: string | null;
+      standardId: string | null;
+      subjectId: string | null;
+      chapterId: string | null;
+      topicId: string | null;
+    };
+  }): void {
+    const { targetMapping } = result;
+
+    this.secondaryForm.patchValue(
+      {
+        text: result.text,
+        answer: result.answer,
+        explanation: result.explanation,
+        status: 'inactive',
+        ...(targetMapping.mediumId ? { mediumId: targetMapping.mediumId } : {}),
+        ...(targetMapping.standardId ? { standardId: targetMapping.standardId } : {}),
+        ...(targetMapping.subjectId ? { subjectId: targetMapping.subjectId } : {}),
+        ...(targetMapping.chapterId ? { chapterId: targetMapping.chapterId } : {}),
+        ...(targetMapping.topicId ? { topicId: targetMapping.topicId } : {}),
+      },
+      { emitEvent: false },
+    );
+
+    if (targetMapping.mediumId) {
+      this.secondarySelectedMedium.set(targetMapping.mediumId);
+    }
+    if (targetMapping.standardId) {
+      this.secondarySelectedStandard.set(targetMapping.standardId);
+    }
+    if (targetMapping.subjectId) {
+      this.secondarySelectedSubject.set(targetMapping.subjectId);
+    }
+    if (targetMapping.chapterId) {
+      this.secondarySelectedChapter.set(targetMapping.chapterId);
+      this.loadSecondaryTopics(targetMapping.chapterId, targetMapping.topicId);
+    }
+
+    this.secondaryOptions.clear();
+    result.options.forEach((opt) => this.secondaryOptions.push(this.createOption(opt)));
+    this.refreshSecondaryPreview();
+  }
+
+  private applyTranslatedIntoPrimaryForm(result: {
+    text: string;
+    options: QuestionOption[];
+    answer: string;
+    explanation: string;
+    targetMapping: {
+      mediumId: string | null;
+      standardId: string | null;
+      subjectId: string | null;
+      chapterId: string | null;
+      topicId: string | null;
+    };
+  }): void {
+    const { targetMapping } = result;
+
+    this.form.patchValue(
+      {
+        text: result.text,
+        answer: result.answer,
+        explanation: result.explanation,
+        ...(targetMapping.mediumId ? { mediumId: targetMapping.mediumId } : {}),
+        ...(targetMapping.standardId ? { standardId: targetMapping.standardId } : {}),
+        ...(targetMapping.subjectId ? { subjectId: targetMapping.subjectId } : {}),
+        ...(targetMapping.chapterId ? { chapterId: targetMapping.chapterId } : {}),
+        ...(targetMapping.topicId ? { topicId: targetMapping.topicId } : {}),
+      },
+      { emitEvent: false },
+    );
+
+    if (targetMapping.mediumId) {
+      this.selectedMedium.set(targetMapping.mediumId);
+    }
+    if (targetMapping.standardId) {
+      this.selectedStandard.set(targetMapping.standardId);
+    }
+    if (targetMapping.subjectId) {
+      this.selectedSubject.set(targetMapping.subjectId);
+    }
+    if (targetMapping.chapterId) {
+      this.selectedChapter.set(targetMapping.chapterId);
+      this.loadTopics(targetMapping.chapterId, targetMapping.topicId);
+    }
+
+    this.options.clear();
+    result.options.forEach((opt) => this.options.push(this.createOption(opt)));
+    this.refreshPreview();
+  }
+
+  private validateAndBuildSecondaryPayload(primaryPayload: {
+    questionTypeId: string;
+    difficultyLevelId: string;
+    bloomLevelId: string | null;
+    source: string;
+    tags: string[];
+  }) {
+    this.secondaryForm.markAllAsTouched();
+    const sec = this.secondaryForm.getRawValue();
+    const secText = sec.text.trim();
+
+    if (secText === '') {
+      const message = 'Enter the translated question prompt for the second language.';
+      this.saveError.set(message);
+      this.toast.error(message);
+      return null;
+    }
+
+    if (sec.chapterId === '') {
+      const message = 'Choose a target chapter for the second language version.';
+      this.saveError.set(message);
+      this.toast.error(message);
+      return null;
+    }
+
+    const secOptions = sec.options.map((opt, index) => ({
+      key: opt.key.trim().toUpperCase() || this.optionLetter(index),
+      text: opt.text.trim(),
+      isCorrect: opt.isCorrect,
+    }));
+
+    if (secOptions.some((opt) => opt.text === '')) {
+      const message = 'Every option in the second language version needs text.';
+      this.saveError.set(message);
+      this.toast.error(message);
+      return null;
+    }
+
+    const secAnswer = sec.answer.trim();
+    const hasCorrect = secOptions.some((opt) => opt.isCorrect);
+
+    if (sec.status === 'active' && secAnswer === '' && !hasCorrect) {
+      const message = 'Active second-language questions need an answer key or a correct option.';
+      this.saveError.set(message);
+      this.toast.error(message);
+      return null;
+    }
+
+    return {
+      text: secText,
+      chapterId: sec.chapterId,
+      topicId: sec.topicId || null,
+      questionTypeId: primaryPayload.questionTypeId,
+      difficultyLevelId: primaryPayload.difficultyLevelId,
+      bloomLevelId: primaryPayload.bloomLevelId,
+      options: secOptions,
+      answer: secAnswer,
+      explanation: sec.explanation.trim(),
+      source: primaryPayload.source,
+      tags: primaryPayload.tags,
+      status: sec.status,
+    };
+  }
+
+  private loadSecondaryTopics(chapterId: string, sourceTopicId?: string | null): void {
+    const requestId = ++this.secondaryTopicsRequestId;
+
+    this.secondaryTopics.set([]);
+
+    if (chapterId === '') {
+      this.secondaryTopicsLoading.set(false);
+      return;
+    }
+
+    this.secondaryTopicsLoading.set(true);
+
+    this.fetchAll((page) =>
+      this.topicsApi.list({
+        chapterId,
+        page,
+        pageSize: MASTER_FETCH_LIMIT,
+        sort: 'order',
+        dir: 'asc',
+      }),
+    )
+      .pipe(
+        finalize(() => {
+          if (requestId === this.secondaryTopicsRequestId) {
+            this.secondaryTopicsLoading.set(false);
+          }
+        }),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: (topics) => {
+          if (requestId !== this.secondaryTopicsRequestId) {
+            return;
+          }
+
+          this.secondaryTopics.set(topics);
+
+          if (sourceTopicId) {
+            const sourceTopic = this.topics().find((t) => t.id === sourceTopicId);
+            const matched =
+              (sourceTopic?.equivalenceKey
+                ? topics.find((t) => t.equivalenceKey === sourceTopic.equivalenceKey)
+                : undefined) ??
+              (sourceTopic ? topics.find((t) => t.order === sourceTopic.order) : undefined);
+
+            if (matched !== undefined) {
+              this.secondaryForm.controls.topicId.setValue(matched.id, { emitEvent: false });
+            }
+          }
+        },
+      });
   }
 }

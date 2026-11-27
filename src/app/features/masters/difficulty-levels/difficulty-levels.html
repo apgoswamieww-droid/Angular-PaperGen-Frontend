@@ -230,78 +230,99 @@
                   <span class="name-cell">{{ difficultyLevel.name }}</span>
                 </td>
                 <td>
-                  <span [class]="'pill pill--' + difficultyLevel.status">{{
-                    difficultyLevel.status
-                  }}</span>
+                  @if (canManage() && difficultyLevel.deletedAt === null) {
+                    <button
+                      type="button"
+                      [class]="'pill pill--button pill--' + difficultyLevel.status"
+                      [disabled]="busyId() === difficultyLevel.id"
+                      [attr.data-action]="
+                        difficultyLevel.status === 'active' ? 'deactivate' : 'activate'
+                      "
+                      [attr.aria-label]="
+                        difficultyLevel.status === 'active'
+                          ? 'Deactivate difficulty level'
+                          : 'Activate difficulty level'
+                      "
+                      [pgTooltip]="
+                        difficultyLevel.status === 'active'
+                          ? 'Click to deactivate'
+                          : 'Click to activate'
+                      "
+                      (click)="toggleStatus(difficultyLevel)"
+                    >
+                      {{ difficultyLevel.status }}
+                    </button>
+                  } @else {
+                    <span [class]="'pill pill--' + difficultyLevel.status">{{
+                      difficultyLevel.status
+                    }}</span>
+                  }
                 </td>
                 <td>{{ difficultyLevel.order }}</td>
                 <td class="row-actions">
-                  @if (difficultyLevel.deletedAt !== null) {
-                    @if (canManage()) {
-                      <button
-                        type="button"
-                        class="btn-ghost"
-                        [disabled]="busyId() === difficultyLevel.id"
-                        data-action="restore"
-                        (click)="restore(difficultyLevel)"
-                      >
-                        @if (busyId() === difficultyLevel.id) {
-                          Working&hellip;
-                        } @else {
-                          Restore
-                        }
-                      </button>
-                    } @else {
-                      <span class="deleted-tag">Deleted</span>
-                    }
-                  } @else if (canManage()) {
-                    @if (confirmId() === difficultyLevel.id) {
-                      <span class="confirm">
-                        <span class="confirm__text">Delete {{ difficultyLevel.name }}?</span>
+                  <div class="pg-action-group">
+                    @if (difficultyLevel.deletedAt !== null) {
+                      @if (canManage()) {
                         <button
                           type="button"
-                          class="btn-ghost btn-ghost--danger"
+                          class="pg-icon-btn pg-icon-btn--restore"
                           [disabled]="busyId() === difficultyLevel.id"
-                          data-action="confirm-delete"
-                          (click)="confirmDelete(difficultyLevel)"
+                          data-action="restore"
+                          aria-label="Restore difficulty level"
+                          [pgTooltip]="
+                            busyId() === difficultyLevel.id
+                              ? 'Restoring…'
+                              : 'Restore difficulty level'
+                          "
+                          (click)="restore(difficultyLevel)"
                         >
-                          Confirm
+                          <app-icon name="rotate-cw" />
                         </button>
-                        <button type="button" class="btn-ghost" (click)="cancelDelete()">
-                          Cancel
+                      } @else {
+                        <span class="deleted-tag">Deleted</span>
+                      }
+                    } @else if (canManage()) {
+                      @if (confirmId() === difficultyLevel.id) {
+                        <span class="confirm">
+                          <span class="confirm__text">Delete {{ difficultyLevel.name }}?</span>
+                          <button
+                            type="button"
+                            class="btn-ghost btn-ghost--danger"
+                            [disabled]="busyId() === difficultyLevel.id"
+                            data-action="confirm-delete"
+                            (click)="confirmDelete(difficultyLevel)"
+                          >
+                            Confirm
+                          </button>
+                          <button type="button" class="btn-ghost" (click)="cancelDelete()">
+                            Cancel
+                          </button>
+                        </span>
+                      } @else {
+                        <button
+                          type="button"
+                          class="pg-icon-btn pg-icon-btn--edit"
+                          data-action="edit"
+                          aria-label="Edit difficulty level"
+                          pgTooltip="Edit difficulty level"
+                          (click)="openEdit(difficultyLevel)"
+                        >
+                          <app-icon name="edit" />
                         </button>
-                      </span>
-                    } @else {
-                      <button
-                        type="button"
-                        class="btn-ghost"
-                        data-action="edit"
-                        (click)="openEdit(difficultyLevel)"
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        class="btn-ghost"
-                        [disabled]="busyId() === difficultyLevel.id"
-                        [attr.data-action]="
-                          difficultyLevel.status === 'active' ? 'deactivate' : 'activate'
-                        "
-                        (click)="toggleStatus(difficultyLevel)"
-                      >
-                        {{ difficultyLevel.status === 'active' ? 'Deactivate' : 'Activate' }}
-                      </button>
-                      <button
-                        type="button"
-                        class="btn-ghost btn-ghost--danger"
-                        [disabled]="busyId() === difficultyLevel.id"
-                        data-action="delete"
-                        (click)="requestDelete(difficultyLevel)"
-                      >
-                        Delete
-                      </button>
+                        <button
+                          type="button"
+                          class="pg-icon-btn pg-icon-btn--delete"
+                          [disabled]="busyId() === difficultyLevel.id"
+                          data-action="delete"
+                          aria-label="Delete difficulty level"
+                          pgTooltip="Delete difficulty level"
+                          (click)="requestDelete(difficultyLevel)"
+                        >
+                          <app-icon name="trash" />
+                        </button>
+                      }
                     }
-                  }
+                  </div>
                 </td>
               </tr>
             }

@@ -15,6 +15,7 @@ import { AdminSchoolsService } from '../../../core/api/admin-schools.service';
 import type { AdminSchoolSummary } from '../../../core/api/admin-schools.types';
 import { AdminAuthService } from '../../../core/auth/admin-auth.service';
 import { Icon } from '../../../shared/icon/icon';
+import { ToastService } from '../../../shared/toast/toast.service';
 
 const TRIAL_WINDOW_DAYS = 14;
 
@@ -31,6 +32,7 @@ export class Plans {
   private readonly adminAuth = inject(AdminAuthService);
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly toast = inject(ToastService);
 
   protected readonly canManage = computed(() => this.adminAuth.user()?.role === 'super_admin');
   protected readonly saved = signal(this.route.snapshot.queryParamMap.get('saved') === '1');
@@ -94,6 +96,10 @@ export class Plans {
   });
 
   constructor() {
+    if (this.saved()) {
+      this.toast.success('Plan saved.');
+    }
+
     this.load();
   }
 
@@ -156,11 +162,17 @@ export class Plans {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
-        next: (updated) =>
+        next: (updated) => {
           this.plans.update((list) =>
             list.map((item) => (item.code === updated.code ? updated : item)),
-          ),
-        error: (error: unknown) => this.actionError.set(this.messageOf(error)),
+          );
+          this.toast.success(updated.active ? 'Plan activated.' : 'Plan deactivated.');
+        },
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.actionError.set(message);
+          this.toast.error(message);
+        },
       });
   }
 
@@ -190,9 +202,12 @@ export class Plans {
         next: () => {
           this.plans.update((list) => list.filter((item) => item.code !== plan.code));
           this.confirmingCode.set(null);
+          this.toast.success('Plan deleted.');
         },
         error: (error: unknown) => {
-          this.actionError.set(this.messageOf(error));
+          const message = this.messageOf(error);
+          this.actionError.set(message);
+          this.toast.error(message);
           this.confirmingCode.set(null);
         },
       });

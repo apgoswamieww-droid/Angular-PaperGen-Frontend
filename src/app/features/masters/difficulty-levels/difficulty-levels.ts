@@ -21,6 +21,8 @@ import type {
 import { AuthService } from '../../../core/auth/auth.service';
 import { requiredValidator } from '../../../shared/forms/validators';
 import { Icon } from '../../../shared/icon/icon';
+import { ToastService } from '../../../shared/toast/toast.service';
+import { TooltipDirective } from '../../../shared/tooltip/tooltip';
 
 type StatusFilter = DifficultyLevelStatus | 'all';
 
@@ -29,7 +31,7 @@ const ORDER_MAX = 100;
 
 @Component({
   selector: 'app-difficulty-levels',
-  imports: [ReactiveFormsModule, RouterLink, Icon],
+  imports: [ReactiveFormsModule, RouterLink, Icon, TooltipDirective],
   templateUrl: './difficulty-levels.html',
   styleUrl: './difficulty-levels.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -38,6 +40,7 @@ export class DifficultyLevels {
   private readonly difficultyLevelsApi = inject(DifficultyLevelsService);
   private readonly auth = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly toast = inject(ToastService);
 
   private readonly searchInput = new Subject<string>();
 
@@ -302,12 +305,17 @@ export class DifficultyLevels {
             this.closeForm();
           }
 
-          this.notice.set(
-            editingId === null ? 'Difficulty level added.' : 'Difficulty level updated.',
-          );
+          const message =
+            editingId === null ? 'Difficulty level added.' : 'Difficulty level updated.';
+          this.notice.set(message);
+          this.toast.success(message);
           this.load(true);
         },
-        error: (error: unknown) => this.formError.set(this.messageOf(error)),
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.formError.set(message);
+          this.toast.error(message);
+        },
       });
   }
 
@@ -330,8 +338,17 @@ export class DifficultyLevels {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
-        next: () => this.load(true),
-        error: (error: unknown) => this.actionError.set(this.messageOf(error)),
+        next: () => {
+          this.toast.success(
+            next === 'active' ? 'Difficulty level activated.' : 'Difficulty level deactivated.',
+          );
+          this.load(true);
+        },
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.actionError.set(message);
+          this.toast.error(message);
+        },
       });
   }
 
@@ -363,6 +380,7 @@ export class DifficultyLevels {
         next: () => {
           this.confirmId.set(null);
           this.notice.set('Difficulty level deleted.');
+          this.toast.success('Difficulty level deleted.');
 
           if (this.rows().length === 1 && this.page() > 1) {
             this.page.update((page) => page - 1);
@@ -370,7 +388,11 @@ export class DifficultyLevels {
 
           this.load(true);
         },
-        error: (error: unknown) => this.actionError.set(this.messageOf(error)),
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.actionError.set(message);
+          this.toast.error(message);
+        },
       });
   }
 
@@ -392,9 +414,14 @@ export class DifficultyLevels {
       .subscribe({
         next: () => {
           this.notice.set('Difficulty level restored.');
+          this.toast.success('Difficulty level restored.');
           this.load(true);
         },
-        error: (error: unknown) => this.actionError.set(this.messageOf(error)),
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.actionError.set(message);
+          this.toast.error(message);
+        },
       });
   }
 

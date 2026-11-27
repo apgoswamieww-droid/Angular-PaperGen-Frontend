@@ -14,6 +14,7 @@ export interface TopicRecord {
   mediumId: string;
   mediumName: string;
   order: number;
+  equivalenceKey?: string | null;
   status: TopicStatus;
   createdAt: string;
   updatedAt: string;
@@ -49,6 +50,7 @@ export interface CreateTopicRequest {
   name: string;
   chapterId: string;
   order: number;
+  equivalenceKey?: string | null;
   status?: TopicStatus;
 }
 
@@ -56,5 +58,6 @@ export interface UpdateTopicRequest {
   name?: string;
   chapterId?: string;
   order?: number;
+  equivalenceKey?: string | null;
   status?: TopicStatus;
 }

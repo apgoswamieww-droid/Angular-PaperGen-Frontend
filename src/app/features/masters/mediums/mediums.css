@@ -456,10 +456,7 @@
 }
 
 .row-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0.4rem;
+  text-align: right;
 }
 
 .row-actions .btn-ghost {

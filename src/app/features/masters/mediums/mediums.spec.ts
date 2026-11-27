@@ -237,11 +237,19 @@ describe('Mediums', () => {
     expect(rows()[0].textContent).toContain('English Literature');
   });
 
-  it('deactivates and reactivates a medium', () => {
+  it('deactivates and reactivates a medium via the status badge', () => {
     signIn('u1');
     flushList();
 
-    rows()[0].querySelector<HTMLButtonElement>('[data-action="deactivate"]')?.click();
+    const row = rows()[0];
+    const toggle = row.querySelector<HTMLButtonElement>('[data-action="deactivate"]');
+
+    expect(toggle?.classList.contains('pill--button')).toBe(true);
+    expect(toggle?.getAttribute('aria-label')).toBe('Deactivate medium');
+    expect(row.querySelector('.row-actions [data-action="deactivate"]')).toBeNull();
+    expect(row.querySelector('.row-actions [data-action="activate"]')).toBeNull();
+
+    toggle?.click();
     fixture.detectChanges();
 
     const request = httpMock.expectOne(
@@ -254,8 +262,28 @@ describe('Mediums', () => {
 
     flushList({ ...PAGE, items: [{ ...MEDIUMS[0], status: 'inactive' }, MEDIUMS[1]] });
 
+    const nextToggle = rows()[0].querySelector<HTMLButtonElement>('[data-action="activate"]');
     expect(rows()[0].textContent).toContain('inactive');
-    expect(rows()[0].querySelector('[data-action="activate"]')).not.toBeNull();
+    expect(nextToggle?.classList.contains('pill--button')).toBe(true);
+    expect(nextToggle?.getAttribute('aria-label')).toBe('Activate medium');
+  });
+
+  it('renders icon-only action buttons with accessible labels', () => {
+    signIn('u1');
+    flushList();
+
+    const editBtn = rows()[0].querySelector<HTMLButtonElement>('.row-actions [data-action="edit"]');
+    const deleteBtn = rows()[0].querySelector<HTMLButtonElement>(
+      '.row-actions [data-action="delete"]',
+    );
+
+    expect(editBtn?.classList.contains('pg-icon-btn--edit')).toBe(true);
+    expect(editBtn?.getAttribute('aria-label')).toBe('Edit medium');
+    expect(editBtn?.textContent?.trim()).toBe('');
+
+    expect(deleteBtn?.classList.contains('pg-icon-btn--delete')).toBe(true);
+    expect(deleteBtn?.getAttribute('aria-label')).toBe('Delete medium');
+    expect(deleteBtn?.textContent?.trim()).toBe('');
   });
 
   it('deletes a medium after an inline confirmation', () => {
@@ -306,8 +334,14 @@ describe('Mediums', () => {
 
     expect(rows().length).toBe(1);
     expect(rows()[0].className).toContain('is-deleted');
+    expect(rows()[0].querySelector('.pill--button')).toBeNull();
 
-    rows()[0].querySelector<HTMLButtonElement>('[data-action="restore"]')?.click();
+    const restoreBtn = rows()[0].querySelector<HTMLButtonElement>('[data-action="restore"]');
+    expect(restoreBtn?.classList.contains('pg-icon-btn--restore')).toBe(true);
+    expect(restoreBtn?.getAttribute('aria-label')).toBe('Restore medium');
+    expect(restoreBtn?.textContent?.trim()).toBe('');
+
+    restoreBtn?.click();
     fixture.detectChanges();
 
     const restore = httpMock.expectOne('/api/mediums/m3/restore');
@@ -387,6 +421,8 @@ describe('Mediums', () => {
     expect(rows()[0].querySelector('[data-action="edit"]')).toBeNull();
     expect(rows()[0].querySelector('[data-action="delete"]')).toBeNull();
     expect(rows()[0].querySelector('[data-action="deactivate"]')).toBeNull();
+    expect(rows()[0].querySelector('.pill--button')).toBeNull();
+    expect(rows()[0].querySelector('span.pill')?.textContent?.trim()).toBe('active');
   });
 
   it('shows an error state and retries the request', () => {

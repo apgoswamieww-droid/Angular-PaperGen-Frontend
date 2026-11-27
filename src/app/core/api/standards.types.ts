@@ -8,6 +8,7 @@ export interface StandardRecord {
   mediumId: string;
   mediumName: string;
   order: number;
+  equivalenceKey?: string | null;
   status: StandardStatus;
   createdAt: string;
   updatedAt: string;
@@ -43,6 +44,7 @@ export interface CreateStandardRequest {
   name: string;
   mediumId: string;
   order: number;
+  equivalenceKey?: string | null;
   status?: StandardStatus;
 }
 
@@ -50,5 +52,6 @@ export interface UpdateStandardRequest {
   name?: string;
   mediumId?: string;
   order?: number;
+  equivalenceKey?: string | null;
   status?: StandardStatus;
 }

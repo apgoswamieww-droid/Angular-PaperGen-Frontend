@@ -42,14 +42,30 @@ import { renderMathHtml } from './math-text';
       :host ::ng-deep .katex-display {
         margin: 0.5em 0;
       }
+
+      :host(.math-content--left) ::ng-deep .katex-display {
+        margin: 0.15em 0;
+        text-align: left;
+        max-width: 100%;
+        overflow-x: auto;
+        overflow-y: hidden;
+      }
+
+      :host(.math-content--left) ::ng-deep .katex-display > .katex {
+        text-align: left;
+      }
     `,
   ],
+  host: {
+    '[class.math-content--left]': "align() === 'left'",
+  },
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class MathContent {
   private readonly sanitizer = inject(DomSanitizer);
 
   readonly content = input.required<string>();
+  readonly align = input<'default' | 'left'>('default');
 
   protected readonly html = computed(() =>
     this.sanitizer.bypassSecurityTrustHtml(renderMathHtml(this.content())),

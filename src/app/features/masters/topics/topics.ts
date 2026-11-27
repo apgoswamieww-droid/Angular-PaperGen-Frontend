@@ -23,6 +23,9 @@ import type {
 import { AuthService } from '../../../core/auth/auth.service';
 import { requiredValidator } from '../../../shared/forms/validators';
 import { Icon } from '../../../shared/icon/icon';
+import { ToastService } from '../../../shared/toast/toast.service';
+import { TooltipDirective } from '../../../shared/tooltip/tooltip';
+import { equivalenceKeyValidators, optionalKeyPatch } from '../equivalence-key';
 
 type StatusFilter = TopicStatus | 'all';
 
@@ -32,7 +35,7 @@ const CHAPTERS_FETCH_LIMIT = 50;
 
 @Component({
   selector: 'app-topics',
-  imports: [ReactiveFormsModule, RouterLink, Icon],
+  imports: [ReactiveFormsModule, RouterLink, Icon, TooltipDirective],
   templateUrl: './topics.html',
   styleUrl: './topics.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -42,6 +45,7 @@ export class Topics {
   private readonly chaptersApi = inject(ChaptersService);
   private readonly auth = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly toast = inject(ToastService);
 
   private readonly searchInput = new Subject<string>();
 
@@ -66,6 +70,7 @@ export class Topics {
 
   protected readonly formOpen = signal(false);
   protected readonly editingId = signal<string | null>(null);
+  private readonly initialEquivalenceKey = signal<string | null>(null);
   protected readonly saving = signal(false);
   protected readonly formError = signal<string | null>(null);
 
@@ -118,6 +123,10 @@ export class Topics {
     order: new FormControl(1, {
       nonNullable: true,
       validators: [requiredValidator, Validators.min(1), Validators.max(ORDER_MAX)],
+    }),
+    equivalenceKey: new FormControl('', {
+      nonNullable: true,
+      validators: equivalenceKeyValidators,
     }),
     status: new FormControl<TopicStatus>('active', { nonNullable: true }),
   });
@@ -252,10 +261,12 @@ export class Topics {
         : chapters[0].id;
 
     this.editingId.set(null);
+    this.initialEquivalenceKey.set(null);
     this.form.reset({
       name: '',
       chapterId: preferred,
       order: this.nextOrder(),
+      equivalenceKey: '',
       status: 'active',
     });
     this.formError.set(null);
@@ -265,11 +276,14 @@ export class Topics {
   }
 
   protected openEdit(topic: TopicRecord): void {
+    const key = topic.equivalenceKey ?? null;
     this.editingId.set(topic.id);
+    this.initialEquivalenceKey.set(key);
     this.form.reset({
       name: topic.name,
       chapterId: topic.chapterId,
       order: topic.order,
+      equivalenceKey: key ?? '',
       status: topic.status,
     });
     this.formError.set(null);
@@ -282,6 +296,7 @@ export class Topics {
   protected closeForm(): void {
     this.formOpen.set(false);
     this.editingId.set(null);
+    this.initialEquivalenceKey.set(null);
     this.formError.set(null);
   }
 
@@ -348,6 +363,12 @@ export class Topics {
       chapterId: value.chapterId,
       order: Number(value.order),
       status: value.status,
+      ...optionalKeyPatch(
+        'equivalenceKey',
+        value.equivalenceKey,
+        editingId !== null,
+        this.initialEquivalenceKey(),
+      ),
     };
 
     this.saving.set(true);
@@ -368,6 +389,7 @@ export class Topics {
           if (keepOpen && editingId === null) {
             this.form.patchValue({
               name: '',
+              equivalenceKey: '',
               order: Math.min(ORDER_MAX, Number(value.order) + 1),
             });
             this.form.markAsPristine();
@@ -377,10 +399,16 @@ export class Topics {
             this.closeForm();
           }
 
-          this.notice.set(editingId === null ? 'Topic added.' : 'Topic updated.');
+          const message = editingId === null ? 'Topic added.' : 'Topic updated.';
+          this.notice.set(message);
+          this.toast.success(message);
           this.load(true);
         },
-        error: (error: unknown) => this.formError.set(this.messageOf(error)),
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.formError.set(message);
+          this.toast.error(message);
+        },
       });
   }
 
@@ -403,8 +431,15 @@ export class Topics {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
-        next: () => this.load(true),
-        error: (error: unknown) => this.actionError.set(this.messageOf(error)),
+        next: () => {
+          this.toast.success(next === 'active' ? 'Topic activated.' : 'Topic deactivated.');
+          this.load(true);
+        },
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.actionError.set(message);
+          this.toast.error(message);
+        },
       });
   }
 
@@ -436,6 +471,7 @@ export class Topics {
         next: () => {
           this.confirmId.set(null);
           this.notice.set('Topic deleted.');
+          this.toast.success('Topic deleted.');
 
           if (this.rows().length === 1 && this.page() > 1) {
             this.page.update((page) => page - 1);
@@ -443,7 +479,11 @@ export class Topics {
 
           this.load(true);
         },
-        error: (error: unknown) => this.actionError.set(this.messageOf(error)),
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.actionError.set(message);
+          this.toast.error(message);
+        },
       });
   }
 
@@ -465,9 +505,14 @@ export class Topics {
       .subscribe({
         next: () => {
           this.notice.set('Topic restored.');
+          this.toast.success('Topic restored.');
           this.load(true);
         },
-        error: (error: unknown) => this.actionError.set(this.messageOf(error)),
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.actionError.set(message);
+          this.toast.error(message);
+        },
       });
   }
 

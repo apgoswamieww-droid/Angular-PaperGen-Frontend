@@ -21,6 +21,7 @@ import type {
 import { AdminAuthService } from '../../../core/auth/admin-auth.service';
 import { emailValidator, requiredValidator } from '../../../shared/forms/validators';
 import { Icon } from '../../../shared/icon/icon';
+import { ToastService } from '../../../shared/toast/toast.service';
 
 const NAME_MAX_LENGTH = 120;
 const CITY_MAX_LENGTH = 80;
@@ -39,6 +40,7 @@ export class AdminSchoolRegister {
   private readonly adminPlans = inject(AdminPlansService);
   private readonly adminAuth = inject(AdminAuthService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly toast = inject(ToastService);
 
   protected readonly canRegister = computed(() => this.adminAuth.user()?.role === 'super_admin');
   protected readonly submitting = signal(false);
@@ -164,8 +166,15 @@ export class AdminSchoolRegister {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
-        next: (result) => this.created.set(result),
-        error: (error: unknown) => this.formError.set(this.messageOf(error)),
+        next: (result) => {
+          this.created.set(result);
+          this.toast.success(`School registered: ${result.school.name}.`);
+        },
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.formError.set(message);
+          this.toast.error(message);
+        },
       });
   }
 

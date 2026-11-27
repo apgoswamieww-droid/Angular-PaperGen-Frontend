@@ -22,6 +22,7 @@ import type { CreatePlanRequest } from '../../../core/api/admin-plans.types';
 import { AdminAuthService } from '../../../core/auth/admin-auth.service';
 import { requiredValidator } from '../../../shared/forms/validators';
 import { Icon } from '../../../shared/icon/icon';
+import { ToastService } from '../../../shared/toast/toast.service';
 
 const NAME_MAX_LENGTH = 60;
 const TAGLINE_MAX_LENGTH = 160;
@@ -73,6 +74,7 @@ export class PlanForm {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly toast = inject(ToastService);
 
   protected readonly code = this.route.snapshot.paramMap.get('code');
   protected readonly editing = this.code !== null;
@@ -198,7 +200,9 @@ export class PlanForm {
     const custom = value.customPrice;
 
     if (!custom && value.monthlyPrice === null && value.annualPrice === null) {
-      this.formError.set('Enter a monthly or annual price, or switch on custom pricing.');
+      const message = 'Enter a monthly or annual price, or switch on custom pricing.';
+      this.formError.set(message);
+      this.toast.error(message);
       return;
     }
 
@@ -231,7 +235,11 @@ export class PlanForm {
           void this.router.navigate(['/admin/plans'], {
             queryParams: { saved: '1' },
           }),
-        error: (error: unknown) => this.formError.set(this.messageOf(error)),
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.formError.set(message);
+          this.toast.error(message);
+        },
       });
   }
 

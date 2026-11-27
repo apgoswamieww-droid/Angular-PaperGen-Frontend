@@ -2,10 +2,19 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import type { Observable } from 'rxjs';
 import type {
+  BilingualQuestionResponse,
+  BulkTranslateQuestionsRequest,
+  BulkTranslateQuestionsResponse,
+  CreateBilingualQuestionRequest,
   CreateQuestionRequest,
+  CrossMediumTargetMapping,
+  GenerateTranslationRequest,
+  QuestionLanguage,
   QuestionRecord,
   QuestionsPage,
   QuestionsQuery,
+  TranslateQuestionDraftRequest,
+  TranslateQuestionDraftResponse,
   UpdateQuestionRequest,
 } from './questions.types';
 
@@ -57,6 +66,14 @@ export class QuestionsService {
       params = params.set('status', query.status);
     }
 
+    if (query.language) {
+      params = params.set('language', query.language);
+    }
+
+    if (query.translationState && query.translationState !== 'all') {
+      params = params.set('translationState', query.translationState);
+    }
+
     if (query.includeDeleted) {
       params = params.set('includeDeleted', 'true');
     }
@@ -84,8 +101,48 @@ export class QuestionsService {
     return this.http.get<QuestionRecord>(`${this.baseUrl}/${id}`);
   }
 
+  mapTarget(
+    chapterId: string,
+    targetLanguage: QuestionLanguage,
+    topicId?: string | null,
+  ): Observable<CrossMediumTargetMapping> {
+    let params = new HttpParams().set('chapterId', chapterId).set('targetLanguage', targetLanguage);
+
+    if (topicId) {
+      params = params.set('topicId', topicId);
+    }
+
+    return this.http.get<CrossMediumTargetMapping>(`${this.baseUrl}/map-target`, { params });
+  }
+
+  translateDraft(
+    payload: TranslateQuestionDraftRequest,
+  ): Observable<TranslateQuestionDraftResponse> {
+    return this.http.post<TranslateQuestionDraftResponse>(
+      `${this.baseUrl}/translate-draft`,
+      payload,
+    );
+  }
+
   create(payload: CreateQuestionRequest): Observable<QuestionRecord> {
     return this.http.post<QuestionRecord>(this.baseUrl, payload);
+  }
+
+  createBilingual(payload: CreateBilingualQuestionRequest): Observable<BilingualQuestionResponse> {
+    return this.http.post<BilingualQuestionResponse>(`${this.baseUrl}/bilingual`, payload);
+  }
+
+  generateTranslation(id: string, payload: GenerateTranslationRequest): Observable<QuestionRecord> {
+    return this.http.post<QuestionRecord>(`${this.baseUrl}/${id}/generate-translation`, payload);
+  }
+
+  bulkTranslate(
+    payload: BulkTranslateQuestionsRequest,
+  ): Observable<BulkTranslateQuestionsResponse> {
+    return this.http.post<BulkTranslateQuestionsResponse>(
+      `${this.baseUrl}/bulk-translate`,
+      payload,
+    );
   }
 
   update(id: string, payload: UpdateQuestionRequest): Observable<QuestionRecord> {

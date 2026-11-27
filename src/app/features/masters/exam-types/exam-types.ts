@@ -21,6 +21,8 @@ import type {
 import { AuthService } from '../../../core/auth/auth.service';
 import { requiredValidator } from '../../../shared/forms/validators';
 import { Icon } from '../../../shared/icon/icon';
+import { ToastService } from '../../../shared/toast/toast.service';
+import { TooltipDirective } from '../../../shared/tooltip/tooltip';
 
 type StatusFilter = ExamTypeStatus | 'all';
 
@@ -29,7 +31,7 @@ const ORDER_MAX = 100;
 
 @Component({
   selector: 'app-exam-types',
-  imports: [ReactiveFormsModule, RouterLink, Icon],
+  imports: [ReactiveFormsModule, RouterLink, Icon, TooltipDirective],
   templateUrl: './exam-types.html',
   styleUrl: './exam-types.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -38,6 +40,7 @@ export class ExamTypes {
   private readonly examTypesApi = inject(ExamTypesService);
   private readonly auth = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly toast = inject(ToastService);
 
   private readonly searchInput = new Subject<string>();
 
@@ -302,10 +305,16 @@ export class ExamTypes {
             this.closeForm();
           }
 
-          this.notice.set(editingId === null ? 'Exam type added.' : 'Exam type updated.');
+          const message = editingId === null ? 'Exam type added.' : 'Exam type updated.';
+          this.notice.set(message);
+          this.toast.success(message);
           this.load(true);
         },
-        error: (error: unknown) => this.formError.set(this.messageOf(error)),
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.formError.set(message);
+          this.toast.error(message);
+        },
       });
   }
 
@@ -328,8 +337,15 @@ export class ExamTypes {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
-        next: () => this.load(true),
-        error: (error: unknown) => this.actionError.set(this.messageOf(error)),
+        next: () => {
+          this.toast.success(next === 'active' ? 'Exam type activated.' : 'Exam type deactivated.');
+          this.load(true);
+        },
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.actionError.set(message);
+          this.toast.error(message);
+        },
       });
   }
 
@@ -361,6 +377,7 @@ export class ExamTypes {
         next: () => {
           this.confirmId.set(null);
           this.notice.set('Exam type deleted.');
+          this.toast.success('Exam type deleted.');
 
           if (this.rows().length === 1 && this.page() > 1) {
             this.page.update((page) => page - 1);
@@ -368,7 +385,11 @@ export class ExamTypes {
 
           this.load(true);
         },
-        error: (error: unknown) => this.actionError.set(this.messageOf(error)),
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.actionError.set(message);
+          this.toast.error(message);
+        },
       });
   }
 
@@ -390,9 +411,14 @@ export class ExamTypes {
       .subscribe({
         next: () => {
           this.notice.set('Exam type restored.');
+          this.toast.success('Exam type restored.');
           this.load(true);
         },
-        error: (error: unknown) => this.actionError.set(this.messageOf(error)),
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.actionError.set(message);
+          this.toast.error(message);
+        },
       });
   }
 

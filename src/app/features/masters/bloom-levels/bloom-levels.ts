@@ -21,6 +21,8 @@ import type {
 import { AuthService } from '../../../core/auth/auth.service';
 import { requiredValidator } from '../../../shared/forms/validators';
 import { Icon } from '../../../shared/icon/icon';
+import { ToastService } from '../../../shared/toast/toast.service';
+import { TooltipDirective } from '../../../shared/tooltip/tooltip';
 
 type StatusFilter = BloomLevelStatus | 'all';
 
@@ -29,7 +31,7 @@ const ORDER_MAX = 100;
 
 @Component({
   selector: 'app-bloom-levels',
-  imports: [ReactiveFormsModule, RouterLink, Icon],
+  imports: [ReactiveFormsModule, RouterLink, Icon, TooltipDirective],
   templateUrl: './bloom-levels.html',
   styleUrl: './bloom-levels.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -38,6 +40,7 @@ export class BloomLevels {
   private readonly bloomLevelsApi = inject(BloomLevelsService);
   private readonly auth = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly toast = inject(ToastService);
 
   private readonly searchInput = new Subject<string>();
 
@@ -302,10 +305,16 @@ export class BloomLevels {
             this.closeForm();
           }
 
-          this.notice.set(editingId === null ? 'Bloom level added.' : 'Bloom level updated.');
+          const message = editingId === null ? 'Bloom level added.' : 'Bloom level updated.';
+          this.notice.set(message);
+          this.toast.success(message);
           this.load(true);
         },
-        error: (error: unknown) => this.formError.set(this.messageOf(error)),
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.formError.set(message);
+          this.toast.error(message);
+        },
       });
   }
 
@@ -328,8 +337,17 @@ export class BloomLevels {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
-        next: () => this.load(true),
-        error: (error: unknown) => this.actionError.set(this.messageOf(error)),
+        next: () => {
+          this.toast.success(
+            next === 'active' ? 'Bloom level activated.' : 'Bloom level deactivated.',
+          );
+          this.load(true);
+        },
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.actionError.set(message);
+          this.toast.error(message);
+        },
       });
   }
 
@@ -361,6 +379,7 @@ export class BloomLevels {
         next: () => {
           this.confirmId.set(null);
           this.notice.set('Bloom level deleted.');
+          this.toast.success('Bloom level deleted.');
 
           if (this.rows().length === 1 && this.page() > 1) {
             this.page.update((page) => page - 1);
@@ -368,7 +387,11 @@ export class BloomLevels {
 
           this.load(true);
         },
-        error: (error: unknown) => this.actionError.set(this.messageOf(error)),
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.actionError.set(message);
+          this.toast.error(message);
+        },
       });
   }
 
@@ -390,9 +413,14 @@ export class BloomLevels {
       .subscribe({
         next: () => {
           this.notice.set('Bloom level restored.');
+          this.toast.success('Bloom level restored.');
           this.load(true);
         },
-        error: (error: unknown) => this.actionError.set(this.messageOf(error)),
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.actionError.set(message);
+          this.toast.error(message);
+        },
       });
   }
 

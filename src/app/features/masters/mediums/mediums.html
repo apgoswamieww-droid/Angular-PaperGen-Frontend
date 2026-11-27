@@ -73,6 +73,17 @@
               <span class="field__error" data-testid="name-error">{{ error }}</span>
             }
           </label>
+          <label class="field field--narrow">
+            <span class="field__label">Code <span class="optional">(optional)</span></span>
+            <input
+              type="text"
+              formControlName="code"
+              placeholder="en / gu"
+              maxlength="16"
+              autocomplete="off"
+              data-testid="medium-code"
+            />
+          </label>
           <label class="field">
             <span class="field__label">Status</span>
             <select formControlName="status" data-testid="medium-status">
@@ -192,78 +203,96 @@
               <tr [attr.data-medium]="medium.name" [class.is-deleted]="medium.deletedAt !== null">
                 <td>
                   <span class="name-cell">{{ medium.name }}</span>
+                  @if (medium.code) {
+                    <div>
+                      <span class="pg-equiv-tag">{{ medium.code }}</span>
+                    </div>
+                  }
                 </td>
                 <td>
-                  <span [class]="'pill pill--' + medium.status">{{ medium.status }}</span>
+                  @if (canManage() && medium.deletedAt === null) {
+                    <button
+                      type="button"
+                      [class]="'pill pill--button pill--' + medium.status"
+                      [disabled]="busyId() === medium.id"
+                      [attr.data-action]="medium.status === 'active' ? 'deactivate' : 'activate'"
+                      [attr.aria-label]="
+                        medium.status === 'active' ? 'Deactivate medium' : 'Activate medium'
+                      "
+                      [pgTooltip]="
+                        medium.status === 'active' ? 'Click to deactivate' : 'Click to activate'
+                      "
+                      (click)="toggleStatus(medium)"
+                    >
+                      {{ medium.status }}
+                    </button>
+                  } @else {
+                    <span [class]="'pill pill--' + medium.status">{{ medium.status }}</span>
+                  }
                 </td>
                 <td>{{ dateLabel(medium.createdAt) }}</td>
                 <td>{{ dateLabel(medium.updatedAt) }}</td>
                 <td>{{ dateLabel(medium.deletedAt) }}</td>
                 <td class="row-actions">
-                  @if (medium.deletedAt !== null) {
-                    @if (canManage()) {
-                      <button
-                        type="button"
-                        class="btn-ghost"
-                        [disabled]="busyId() === medium.id"
-                        data-action="restore"
-                        (click)="restore(medium)"
-                      >
-                        @if (busyId() === medium.id) {
-                          Working&hellip;
-                        } @else {
-                          Restore
-                        }
-                      </button>
-                    } @else {
-                      <span class="deleted-tag">Deleted</span>
-                    }
-                  } @else if (canManage()) {
-                    @if (confirmId() === medium.id) {
-                      <span class="confirm">
-                        <span class="confirm__text">Delete {{ medium.name }}?</span>
+                  <div class="pg-action-group">
+                    @if (medium.deletedAt !== null) {
+                      @if (canManage()) {
                         <button
                           type="button"
-                          class="btn-ghost btn-ghost--danger"
+                          class="pg-icon-btn pg-icon-btn--restore"
                           [disabled]="busyId() === medium.id"
-                          data-action="confirm-delete"
-                          (click)="confirmDelete(medium)"
+                          data-action="restore"
+                          aria-label="Restore medium"
+                          [pgTooltip]="busyId() === medium.id ? 'Restoring…' : 'Restore medium'"
+                          (click)="restore(medium)"
                         >
-                          Confirm
+                          <app-icon name="rotate-cw" />
                         </button>
-                        <button type="button" class="btn-ghost" (click)="cancelDelete()">
-                          Cancel
+                      } @else {
+                        <span class="deleted-tag">Deleted</span>
+                      }
+                    } @else if (canManage()) {
+                      @if (confirmId() === medium.id) {
+                        <span class="confirm">
+                          <span class="confirm__text">Delete {{ medium.name }}?</span>
+                          <button
+                            type="button"
+                            class="btn-ghost btn-ghost--danger"
+                            [disabled]="busyId() === medium.id"
+                            data-action="confirm-delete"
+                            (click)="confirmDelete(medium)"
+                          >
+                            Confirm
+                          </button>
+                          <button type="button" class="btn-ghost" (click)="cancelDelete()">
+                            Cancel
+                          </button>
+                        </span>
+                      } @else {
+                        <button
+                          type="button"
+                          class="pg-icon-btn pg-icon-btn--edit"
+                          data-action="edit"
+                          aria-label="Edit medium"
+                          pgTooltip="Edit medium"
+                          (click)="openEdit(medium)"
+                        >
+                          <app-icon name="edit" />
                         </button>
-                      </span>
-                    } @else {
-                      <button
-                        type="button"
-                        class="btn-ghost"
-                        data-action="edit"
-                        (click)="openEdit(medium)"
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        class="btn-ghost"
-                        [disabled]="busyId() === medium.id"
-                        [attr.data-action]="medium.status === 'active' ? 'deactivate' : 'activate'"
-                        (click)="toggleStatus(medium)"
-                      >
-                        {{ medium.status === 'active' ? 'Deactivate' : 'Activate' }}
-                      </button>
-                      <button
-                        type="button"
-                        class="btn-ghost btn-ghost--danger"
-                        [disabled]="busyId() === medium.id"
-                        data-action="delete"
-                        (click)="requestDelete(medium)"
-                      >
-                        Delete
-                      </button>
+                        <button
+                          type="button"
+                          class="pg-icon-btn pg-icon-btn--delete"
+                          [disabled]="busyId() === medium.id"
+                          data-action="delete"
+                          aria-label="Delete medium"
+                          pgTooltip="Delete medium"
+                          (click)="requestDelete(medium)"
+                        >
+                          <app-icon name="trash" />
+                        </button>
+                      }
                     }
-                  }
+                  </div>
                 </td>
               </tr>
             }

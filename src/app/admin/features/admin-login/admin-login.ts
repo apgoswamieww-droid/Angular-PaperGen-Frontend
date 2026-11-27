@@ -7,6 +7,7 @@ import type { ApiError } from '../../../core/api/api-error.interceptor';
 import { AdminAuthService } from '../../../core/auth/admin-auth.service';
 import { emailValidator, requiredValidator } from '../../../shared/forms/validators';
 import { Icon } from '../../../shared/icon/icon';
+import { ToastService } from '../../../shared/toast/toast.service';
 
 const PASSWORD_MIN_LENGTH = 8;
 
@@ -21,6 +22,7 @@ export class AdminLogin {
   private readonly auth = inject(AdminAuthService);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly toast = inject(ToastService);
 
   protected readonly year = new Date().getFullYear();
   protected readonly showPassword = signal(false);
@@ -77,8 +79,14 @@ export class AdminLogin {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
-        next: () => void this.router.navigateByUrl('/admin/dashboard'),
-        error: (error: ApiError) => this.formError.set(error.message),
+        next: () => {
+          this.toast.success('Signed in to platform admin.');
+          void this.router.navigateByUrl('/admin/dashboard');
+        },
+        error: (error: ApiError) => {
+          this.formError.set(error.message);
+          this.toast.error(error.message);
+        },
       });
   }
 }

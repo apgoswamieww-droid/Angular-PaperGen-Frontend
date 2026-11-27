@@ -1,4 +1,7 @@
 export type QuestionStatus = 'active' | 'inactive';
+export type QuestionLanguage = 'en' | 'gu';
+export type TranslationStatus = 'original' | 'ai_draft' | 'verified';
+export type TranslationStateFilter = 'all' | 'single' | 'bilingual' | 'missing_en' | 'missing_gu';
 export type QuestionSortField = 'text' | 'createdAt' | 'updatedAt';
 export type QuestionSortDirection = 'asc' | 'desc';
 
@@ -8,10 +11,25 @@ export interface QuestionOption {
   isCorrect: boolean;
 }
 
+export interface LinkedTranslationSummary {
+  id: string;
+  language: QuestionLanguage;
+  mediumId: string;
+  mediumName: string;
+  chapterName: string;
+  status: QuestionStatus;
+  translationStatus: TranslationStatus;
+}
+
 export interface QuestionListItem {
   id: string;
   text: string;
   status: QuestionStatus;
+  language?: QuestionLanguage;
+  translationGroupId?: string | null;
+  translatedFromId?: string | null;
+  translationStatus?: TranslationStatus;
+  linkedTranslations?: LinkedTranslationSummary[];
   chapterId: string;
   chapterName: string;
   subjectId: string;
@@ -73,6 +91,8 @@ export interface QuestionsQuery {
   difficultyLevelId?: string;
   bloomLevelId?: string;
   status?: QuestionStatus | '';
+  language?: QuestionLanguage | '';
+  translationState?: TranslationStateFilter | '';
   includeDeleted?: boolean;
   page?: number;
   pageSize?: number;
@@ -102,3 +122,77 @@ export interface CreateQuestionRequest {
 }
 
 export type UpdateQuestionRequest = Partial<CreateQuestionRequest>;
+
+export interface CrossMediumTargetMapping {
+  targetLanguage: QuestionLanguage;
+  mediumId: string | null;
+  mediumName: string | null;
+  standardId: string | null;
+  standardName: string | null;
+  subjectId: string | null;
+  subjectName: string | null;
+  chapterId: string | null;
+  chapterName: string | null;
+  topicId: string | null;
+  topicName: string | null;
+  matchedBy: 'equivalenceKey' | 'order' | 'none';
+}
+
+export interface TranslateQuestionDraftRequest {
+  sourceLanguage?: QuestionLanguage;
+  targetLanguage: QuestionLanguage;
+  text: string;
+  chapterId?: string;
+  topicId?: string | null;
+  options?: QuestionOptionRequest[];
+  answer?: string;
+  explanation?: string;
+}
+
+export interface TranslateQuestionDraftResponse {
+  text: string;
+  options: QuestionOption[];
+  answer: string;
+  explanation: string;
+  provider: string;
+  model: string;
+  targetMapping: CrossMediumTargetMapping;
+}
+
+export interface CreateBilingualQuestionRequest {
+  primary: CreateQuestionRequest;
+  secondary: CreateQuestionRequest;
+  secondaryTranslationStatus?: TranslationStatus;
+}
+
+export interface BilingualQuestionResponse {
+  primary: QuestionRecord;
+  secondary: QuestionRecord;
+  translationGroupId: string;
+}
+
+export interface GenerateTranslationRequest {
+  targetLanguage?: QuestionLanguage;
+  targetChapterId?: string;
+  targetTopicId?: string | null;
+  text?: string;
+  options?: QuestionOptionRequest[];
+  answer?: string;
+  explanation?: string;
+  status?: QuestionStatus;
+  translationStatus?: TranslationStatus;
+}
+
+export interface BulkTranslateQuestionsRequest {
+  questionIds: string[];
+  targetLanguage: QuestionLanguage;
+  status?: QuestionStatus;
+}
+
+export interface BulkTranslateQuestionsResponse {
+  createdCount: number;
+  skippedCount: number;
+  failedCount: number;
+  createdIds: string[];
+  errors: Array<{ id: string; message: string }>;
+}

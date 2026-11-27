@@ -21,6 +21,7 @@ import type {
 import { AdminAuthService } from '../../../core/auth/admin-auth.service';
 import { emailValidator, requiredValidator } from '../../../shared/forms/validators';
 import { Icon } from '../../../shared/icon/icon';
+import { ToastService } from '../../../shared/toast/toast.service';
 
 const SLUG_PATTERN = /^[a-z0-9-]{3,60}$/;
 const PHONE_PATTERN = /^[0-9+()\-\s]{6,20}$/;
@@ -80,6 +81,7 @@ export class AdminSchoolEdit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly toast = inject(ToastService);
 
   protected readonly id = this.route.snapshot.paramMap.get('id') ?? '';
   protected readonly canManage = computed(() => this.adminAuth.user()?.role === 'super_admin');
@@ -377,6 +379,8 @@ export class AdminSchoolEdit {
           } else {
             this.formError.set(message);
           }
+
+          this.toast.error(message);
         },
       });
   }

@@ -25,6 +25,7 @@ import type {
 import { AuthService } from '../../core/auth/auth.service';
 import { roleLabel as toRoleLabel } from '../../core/auth/session.utils';
 import { Icon } from '../../shared/icon/icon';
+import { ToastService } from '../../shared/toast/toast.service';
 
 type RoleFilter = string;
 type StatusFilter = SchoolUserStatus | 'all';
@@ -49,6 +50,7 @@ export class Users implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly toast = inject(ToastService);
 
   readonly role = input<string>();
   readonly pageTitle = input<string>();
@@ -135,6 +137,10 @@ export class Users implements OnInit {
   }
 
   constructor() {
+    if (this.saved()) {
+      this.toast.success('User details saved.');
+    }
+
     this.searchInput
       .pipe(debounceTime(300), distinctUntilChanged(), takeUntilDestroyed(this.destroyRef))
       .subscribe((value) => {
@@ -250,8 +256,15 @@ export class Users implements OnInit {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
-        next: () => this.load(true),
-        error: (error: unknown) => this.actionError.set(this.messageOf(error)),
+        next: () => {
+          this.toast.success(next === 'active' ? 'User activated.' : 'User suspended.');
+          this.load(true);
+        },
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.actionError.set(message);
+          this.toast.error(message);
+        },
       });
   }
 
@@ -273,8 +286,15 @@ export class Users implements OnInit {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
-        next: (result) => this.notice.set(result),
-        error: (error: unknown) => this.actionError.set(this.messageOf(error)),
+        next: (result) => {
+          this.notice.set(result);
+          this.toast.success('Temporary password generated.');
+        },
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.actionError.set(message);
+          this.toast.error(message);
+        },
       });
   }
 
@@ -305,6 +325,7 @@ export class Users implements OnInit {
       .subscribe({
         next: () => {
           this.confirmId.set(null);
+          this.toast.success('User deleted.');
 
           if (this.rows().length === 1 && this.page() > 1) {
             this.page.update((page) => page - 1);
@@ -312,7 +333,11 @@ export class Users implements OnInit {
 
           this.load(true);
         },
-        error: (error: unknown) => this.actionError.set(this.messageOf(error)),
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.actionError.set(message);
+          this.toast.error(message);
+        },
       });
   }
 
@@ -329,6 +354,7 @@ export class Users implements OnInit {
 
     try {
       void navigator.clipboard?.writeText(notice.password);
+      this.toast.info('Password copied to clipboard.');
     } catch {
       // Clipboard access can be denied; the password stays visible below.
     }

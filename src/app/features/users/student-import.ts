@@ -13,6 +13,7 @@ import * as XLSX from 'xlsx';
 import { SchoolUsersService } from '../../core/api/school-users.service';
 import type { StudentImportResult } from '../../core/api/school-users.types';
 import { Icon } from '../../shared/icon/icon';
+import { ToastService } from '../../shared/toast/toast.service';
 
 const MAX_FILE_SIZE = 500_000;
 const EXCEL_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -40,6 +41,7 @@ function isoDate(value: Date): string {
 export class StudentImport {
   private readonly schoolUsers = inject(SchoolUsersService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly toast = inject(ToastService);
 
   protected readonly fileName = signal('');
   protected readonly csv = signal('');
@@ -123,8 +125,15 @@ export class StudentImport {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
-        next: (result) => this.result.set(result),
-        error: (error: unknown) => this.error.set(this.messageOf(error)),
+        next: (result) => {
+          this.result.set(result);
+          this.toast.success(`Imported ${this.createdRows().length} student(s).`);
+        },
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.error.set(message);
+          this.toast.error(message);
+        },
       });
   }
 
@@ -144,7 +153,11 @@ export class StudentImport {
       )
       .subscribe({
         next: (content) => this.save('student-import-template.xlsx', content, EXCEL_MIME),
-        error: (error: unknown) => this.error.set(this.messageOf(error)),
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.error.set(message);
+          this.toast.error(message);
+        },
       });
   }
 

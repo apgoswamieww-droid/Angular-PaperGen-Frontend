@@ -97,6 +97,17 @@
               <span class="field__error" data-testid="order-error">{{ error }}</span>
             }
           </label>
+          <label class="field">
+            <span class="field__label">Link key</span>
+            <input
+              type="text"
+              formControlName="equivalenceKey"
+              placeholder="std-11-sub-1-ch-1-t-1"
+              maxlength="80"
+              autocomplete="off"
+              data-testid="topic-equivalence-key"
+            />
+          </label>
           <label class="field field--compact">
             <span class="field__label">Status</span>
             <select formControlName="status" data-testid="topic-status">
@@ -254,6 +265,11 @@
               <tr [attr.data-topic]="topic.name" [class.is-deleted]="topic.deletedAt !== null">
                 <td>
                   <span class="name-cell">{{ topic.name }}</span>
+                  @if (topic.equivalenceKey) {
+                    <div>
+                      <span class="pg-equiv-tag">{{ topic.equivalenceKey }}</span>
+                    </div>
+                  }
                 </td>
                 <td>
                   <span class="standard-cell">
@@ -263,76 +279,89 @@
                 </td>
                 <td>{{ topic.order }}</td>
                 <td>
-                  <span [class]="'pill pill--' + topic.status">{{ topic.status }}</span>
+                  @if (canManage() && topic.deletedAt === null) {
+                    <button
+                      type="button"
+                      [class]="'pill pill--button pill--' + topic.status"
+                      [disabled]="busyId() === topic.id"
+                      [attr.data-action]="topic.status === 'active' ? 'deactivate' : 'activate'"
+                      [attr.aria-label]="
+                        topic.status === 'active' ? 'Deactivate topic' : 'Activate topic'
+                      "
+                      [pgTooltip]="
+                        topic.status === 'active' ? 'Click to deactivate' : 'Click to activate'
+                      "
+                      (click)="toggleStatus(topic)"
+                    >
+                      {{ topic.status }}
+                    </button>
+                  } @else {
+                    <span [class]="'pill pill--' + topic.status">{{ topic.status }}</span>
+                  }
                 </td>
                 <td>{{ dateLabel(topic.createdAt) }}</td>
                 <td>{{ dateLabel(topic.updatedAt) }}</td>
                 <td>{{ dateLabel(topic.deletedAt) }}</td>
                 <td class="row-actions">
-                  @if (topic.deletedAt !== null) {
-                    @if (canManage()) {
-                      <button
-                        type="button"
-                        class="btn-ghost"
-                        [disabled]="busyId() === topic.id"
-                        data-action="restore"
-                        (click)="restore(topic)"
-                      >
-                        @if (busyId() === topic.id) {
-                          Working&hellip;
-                        } @else {
-                          Restore
-                        }
-                      </button>
-                    } @else {
-                      <span class="deleted-tag">Deleted</span>
-                    }
-                  } @else if (canManage()) {
-                    @if (confirmId() === topic.id) {
-                      <span class="confirm">
-                        <span class="confirm__text">Delete {{ topic.name }}?</span>
+                  <div class="pg-action-group">
+                    @if (topic.deletedAt !== null) {
+                      @if (canManage()) {
                         <button
                           type="button"
-                          class="btn-ghost btn-ghost--danger"
+                          class="pg-icon-btn pg-icon-btn--restore"
                           [disabled]="busyId() === topic.id"
-                          data-action="confirm-delete"
-                          (click)="confirmDelete(topic)"
+                          data-action="restore"
+                          aria-label="Restore topic"
+                          [pgTooltip]="busyId() === topic.id ? 'Restoring…' : 'Restore topic'"
+                          (click)="restore(topic)"
                         >
-                          Confirm
+                          <app-icon name="rotate-cw" />
                         </button>
-                        <button type="button" class="btn-ghost" (click)="cancelDelete()">
-                          Cancel
+                      } @else {
+                        <span class="deleted-tag">Deleted</span>
+                      }
+                    } @else if (canManage()) {
+                      @if (confirmId() === topic.id) {
+                        <span class="confirm">
+                          <span class="confirm__text">Delete {{ topic.name }}?</span>
+                          <button
+                            type="button"
+                            class="btn-ghost btn-ghost--danger"
+                            [disabled]="busyId() === topic.id"
+                            data-action="confirm-delete"
+                            (click)="confirmDelete(topic)"
+                          >
+                            Confirm
+                          </button>
+                          <button type="button" class="btn-ghost" (click)="cancelDelete()">
+                            Cancel
+                          </button>
+                        </span>
+                      } @else {
+                        <button
+                          type="button"
+                          class="pg-icon-btn pg-icon-btn--edit"
+                          data-action="edit"
+                          aria-label="Edit topic"
+                          pgTooltip="Edit topic"
+                          (click)="openEdit(topic)"
+                        >
+                          <app-icon name="edit" />
                         </button>
-                      </span>
-                    } @else {
-                      <button
-                        type="button"
-                        class="btn-ghost"
-                        data-action="edit"
-                        (click)="openEdit(topic)"
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        class="btn-ghost"
-                        [disabled]="busyId() === topic.id"
-                        [attr.data-action]="topic.status === 'active' ? 'deactivate' : 'activate'"
-                        (click)="toggleStatus(topic)"
-                      >
-                        {{ topic.status === 'active' ? 'Deactivate' : 'Activate' }}
-                      </button>
-                      <button
-                        type="button"
-                        class="btn-ghost btn-ghost--danger"
-                        [disabled]="busyId() === topic.id"
-                        data-action="delete"
-                        (click)="requestDelete(topic)"
-                      >
-                        Delete
-                      </button>
+                        <button
+                          type="button"
+                          class="pg-icon-btn pg-icon-btn--delete"
+                          [disabled]="busyId() === topic.id"
+                          data-action="delete"
+                          aria-label="Delete topic"
+                          pgTooltip="Delete topic"
+                          (click)="requestDelete(topic)"
+                        >
+                          <app-icon name="trash" />
+                        </button>
+                      }
                     }
-                  }
+                  </div>
                 </td>
               </tr>
             }

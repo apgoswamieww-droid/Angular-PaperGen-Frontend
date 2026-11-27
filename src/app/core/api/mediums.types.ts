@@ -5,6 +5,7 @@ export type MediumSortDirection = 'asc' | 'desc';
 export interface MediumRecord {
   id: string;
   name: string;
+  code?: string | null;
   status: MediumStatus;
   createdAt: string;
   updatedAt: string;
@@ -37,10 +38,12 @@ export interface MediumsQuery {
 
 export interface CreateMediumRequest {
   name: string;
+  code?: string | null;
   status?: MediumStatus;
 }
 
 export interface UpdateMediumRequest {
   name?: string;
+  code?: string | null;
   status?: MediumStatus;
 }

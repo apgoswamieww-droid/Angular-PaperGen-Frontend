@@ -24,6 +24,9 @@ import type { SubjectRecord } from '../../../core/api/subjects.types';
 import { AuthService } from '../../../core/auth/auth.service';
 import { requiredValidator } from '../../../shared/forms/validators';
 import { Icon } from '../../../shared/icon/icon';
+import { ToastService } from '../../../shared/toast/toast.service';
+import { TooltipDirective } from '../../../shared/tooltip/tooltip';
+import { equivalenceKeyValidators, optionalKeyPatch } from '../equivalence-key';
 
 type StatusFilter = ChapterStatus | 'all';
 type ReferenceFilter = ChapterReferenceType | 'all';
@@ -34,7 +37,7 @@ const SUBJECTS_FETCH_LIMIT = 50;
 
 @Component({
   selector: 'app-chapters',
-  imports: [ReactiveFormsModule, RouterLink, Icon],
+  imports: [ReactiveFormsModule, RouterLink, Icon, TooltipDirective],
   templateUrl: './chapters.html',
   styleUrl: './chapters.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -44,6 +47,7 @@ export class Chapters {
   private readonly subjectsApi = inject(SubjectsService);
   private readonly auth = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly toast = inject(ToastService);
 
   private readonly searchInput = new Subject<string>();
 
@@ -69,6 +73,7 @@ export class Chapters {
 
   protected readonly formOpen = signal(false);
   protected readonly editingId = signal<string | null>(null);
+  private readonly initialEquivalenceKey = signal<string | null>(null);
   protected readonly saving = signal(false);
   protected readonly formError = signal<string | null>(null);
 
@@ -124,6 +129,10 @@ export class Chapters {
     order: new FormControl(1, {
       nonNullable: true,
       validators: [requiredValidator, Validators.min(1), Validators.max(ORDER_MAX)],
+    }),
+    equivalenceKey: new FormControl('', {
+      nonNullable: true,
+      validators: equivalenceKeyValidators,
     }),
     status: new FormControl<ChapterStatus>('active', { nonNullable: true }),
   });
@@ -266,11 +275,13 @@ export class Chapters {
         : subjects[0].id;
 
     this.editingId.set(null);
+    this.initialEquivalenceKey.set(null);
     this.form.reset({
       name: '',
       subjectId: preferred,
       referenceType: 'ncert',
       order: this.nextOrder(),
+      equivalenceKey: '',
       status: 'active',
     });
     this.formError.set(null);
@@ -280,12 +291,15 @@ export class Chapters {
   }
 
   protected openEdit(chapter: ChapterRecord): void {
+    const key = chapter.equivalenceKey ?? null;
     this.editingId.set(chapter.id);
+    this.initialEquivalenceKey.set(key);
     this.form.reset({
       name: chapter.name,
       subjectId: chapter.subjectId,
       referenceType: chapter.referenceType,
       order: chapter.order,
+      equivalenceKey: key ?? '',
       status: chapter.status,
     });
     this.formError.set(null);
@@ -298,6 +312,7 @@ export class Chapters {
   protected closeForm(): void {
     this.formOpen.set(false);
     this.editingId.set(null);
+    this.initialEquivalenceKey.set(null);
     this.formError.set(null);
   }
 
@@ -365,6 +380,12 @@ export class Chapters {
       referenceType: value.referenceType,
       order: Number(value.order),
       status: value.status,
+      ...optionalKeyPatch(
+        'equivalenceKey',
+        value.equivalenceKey,
+        editingId !== null,
+        this.initialEquivalenceKey(),
+      ),
     };
 
     this.saving.set(true);
@@ -385,6 +406,7 @@ export class Chapters {
           if (keepOpen && editingId === null) {
             this.form.patchValue({
               name: '',
+              equivalenceKey: '',
               order: Math.min(ORDER_MAX, Number(value.order) + 1),
             });
             this.form.markAsPristine();
@@ -394,10 +416,16 @@ export class Chapters {
             this.closeForm();
           }
 
-          this.notice.set(editingId === null ? 'Chapter added.' : 'Chapter updated.');
+          const message = editingId === null ? 'Chapter added.' : 'Chapter updated.';
+          this.notice.set(message);
+          this.toast.success(message);
           this.load(true);
         },
-        error: (error: unknown) => this.formError.set(this.messageOf(error)),
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.formError.set(message);
+          this.toast.error(message);
+        },
       });
   }
 
@@ -420,8 +448,15 @@ export class Chapters {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
-        next: () => this.load(true),
-        error: (error: unknown) => this.actionError.set(this.messageOf(error)),
+        next: () => {
+          this.toast.success(next === 'active' ? 'Chapter activated.' : 'Chapter deactivated.');
+          this.load(true);
+        },
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.actionError.set(message);
+          this.toast.error(message);
+        },
       });
   }
 
@@ -453,6 +488,7 @@ export class Chapters {
         next: () => {
           this.confirmId.set(null);
           this.notice.set('Chapter deleted.');
+          this.toast.success('Chapter deleted.');
 
           if (this.rows().length === 1 && this.page() > 1) {
             this.page.update((page) => page - 1);
@@ -460,7 +496,11 @@ export class Chapters {
 
           this.load(true);
         },
-        error: (error: unknown) => this.actionError.set(this.messageOf(error)),
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.actionError.set(message);
+          this.toast.error(message);
+        },
       });
   }
 
@@ -482,9 +522,14 @@ export class Chapters {
       .subscribe({
         next: () => {
           this.notice.set('Chapter restored.');
+          this.toast.success('Chapter restored.');
           this.load(true);
         },
-        error: (error: unknown) => this.actionError.set(this.messageOf(error)),
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.actionError.set(message);
+          this.toast.error(message);
+        },
       });
   }
 

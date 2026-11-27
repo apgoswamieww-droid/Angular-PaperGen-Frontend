@@ -22,6 +22,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import type { Permission } from '../../core/auth/permissions';
 import { requiredValidator } from '../../shared/forms/validators';
 import { Icon } from '../../shared/icon/icon';
+import { ToastService } from '../../shared/toast/toast.service';
 
 const NAME_MAX_LENGTH = 60;
 const DESCRIPTION_MAX_LENGTH = 240;
@@ -40,6 +41,7 @@ export class Roles {
   private readonly rolesApi = inject(RolesService);
   private readonly auth = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly toast = inject(ToastService);
 
   private readonly searchInput = new Subject<string>();
 
@@ -322,14 +324,20 @@ export class Roles {
       .subscribe({
         next: () => {
           const wasEditing = editing !== null;
+          const message = wasEditing ? 'Role updated.' : 'Role created.';
 
           this.closeForm();
-          this.notice.set(wasEditing ? 'Role updated.' : 'Role created.');
+          this.notice.set(message);
+          this.toast.success(message);
           this.page.set(1);
           this.load(true);
           this.loadAudit();
         },
-        error: (error: unknown) => this.formError.set(this.messageOf(error)),
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.formError.set(message);
+          this.toast.error(message);
+        },
       });
   }
 
@@ -361,6 +369,7 @@ export class Roles {
         next: () => {
           this.confirmKey.set(null);
           this.notice.set('Role deleted.');
+          this.toast.success('Role deleted.');
 
           if (this.rows().length === 1 && this.page() > 1) {
             this.page.update((page) => page - 1);
@@ -369,7 +378,11 @@ export class Roles {
           this.load(true);
           this.loadAudit();
         },
-        error: (error: unknown) => this.actionError.set(this.messageOf(error)),
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.actionError.set(message);
+          this.toast.error(message);
+        },
       });
   }
 

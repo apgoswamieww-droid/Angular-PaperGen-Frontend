@@ -34,6 +34,7 @@ import { StandardsService } from '../../core/api/standards.service';
 import { AuthService } from '../../core/auth/auth.service';
 import { emailValidator, requiredValidator } from '../../shared/forms/validators';
 import { Icon } from '../../shared/icon/icon';
+import { ToastService } from '../../shared/toast/toast.service';
 
 const PHONE_PATTERN = /^[0-9+()\-\s]{6,20}$/;
 const MOBILE_PATTERN = /^[6-9]\d{9}$/;
@@ -95,6 +96,7 @@ export class UserForm implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly toast = inject(ToastService);
 
   readonly role = input<string>();
   readonly from = input<string>();
@@ -465,6 +467,7 @@ export class UserForm implements OnInit {
         next: (result) => {
           this.credentials.set(result.credentials);
           this.copied.set(false);
+          this.toast.success('User created.');
         },
         error: (error: unknown) => this.handleSaveError(error),
       });
@@ -479,6 +482,7 @@ export class UserForm implements OnInit {
 
     try {
       void navigator.clipboard?.writeText(credentials.password);
+      this.toast.info('Password copied to clipboard.');
     } catch {
       // Clipboard access can be denied; the password stays visible below.
     }
@@ -582,6 +586,8 @@ export class UserForm implements OnInit {
     } else {
       this.formError.set(message);
     }
+
+    this.toast.error(message);
   }
 
   private messageOf(error: unknown): string {

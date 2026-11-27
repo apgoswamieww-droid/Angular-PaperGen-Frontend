@@ -21,6 +21,9 @@ import type {
 import { AuthService } from '../../../core/auth/auth.service';
 import { requiredValidator } from '../../../shared/forms/validators';
 import { Icon } from '../../../shared/icon/icon';
+import { ToastService } from '../../../shared/toast/toast.service';
+import { TooltipDirective } from '../../../shared/tooltip/tooltip';
+import { mediumCodeValidators, optionalKeyPatch } from '../equivalence-key';
 
 type StatusFilter = MediumStatus | 'all';
 
@@ -28,7 +31,7 @@ const NAME_MAX_LENGTH = 60;
 
 @Component({
   selector: 'app-mediums',
-  imports: [ReactiveFormsModule, RouterLink, Icon],
+  imports: [ReactiveFormsModule, RouterLink, Icon, TooltipDirective],
   templateUrl: './mediums.html',
   styleUrl: './mediums.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -37,6 +40,7 @@ export class Mediums {
   private readonly mediumsApi = inject(MediumsService);
   private readonly auth = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly toast = inject(ToastService);
 
   private readonly searchInput = new Subject<string>();
 
@@ -58,6 +62,7 @@ export class Mediums {
 
   protected readonly formOpen = signal(false);
   protected readonly editingId = signal<string | null>(null);
+  private readonly initialCode = signal<string | null>(null);
   protected readonly saving = signal(false);
   protected readonly formError = signal<string | null>(null);
 
@@ -90,6 +95,10 @@ export class Mediums {
         Validators.minLength(2),
         Validators.maxLength(NAME_MAX_LENGTH),
       ],
+    }),
+    code: new FormControl('', {
+      nonNullable: true,
+      validators: mediumCodeValidators,
     }),
     status: new FormControl<MediumStatus>('active', { nonNullable: true }),
   });
@@ -180,7 +189,8 @@ export class Mediums {
 
   protected openCreate(): void {
     this.editingId.set(null);
-    this.form.reset({ name: '', status: 'active' });
+    this.initialCode.set(null);
+    this.form.reset({ name: '', code: '', status: 'active' });
     this.formError.set(null);
     this.actionError.set(null);
     this.notice.set(null);
@@ -188,8 +198,10 @@ export class Mediums {
   }
 
   protected openEdit(medium: MediumRecord): void {
+    const code = medium.code ?? null;
     this.editingId.set(medium.id);
-    this.form.reset({ name: medium.name, status: medium.status });
+    this.initialCode.set(code);
+    this.form.reset({ name: medium.name, code: code ?? '', status: medium.status });
     this.formError.set(null);
     this.actionError.set(null);
     this.notice.set(null);
@@ -200,6 +212,7 @@ export class Mediums {
   protected closeForm(): void {
     this.formOpen.set(false);
     this.editingId.set(null);
+    this.initialCode.set(null);
     this.formError.set(null);
   }
 
@@ -235,7 +248,11 @@ export class Mediums {
 
     const value = this.form.getRawValue();
     const editingId = this.editingId();
-    const payload = { name: value.name.trim(), status: value.status };
+    const payload = {
+      name: value.name.trim(),
+      status: value.status,
+      ...optionalKeyPatch('code', value.code, editingId !== null, this.initialCode()),
+    };
 
     this.saving.set(true);
     this.actionError.set(null);
@@ -252,11 +269,17 @@ export class Mediums {
       )
       .subscribe({
         next: () => {
+          const message = editingId === null ? 'Medium added.' : 'Medium updated.';
           this.closeForm();
-          this.notice.set(editingId === null ? 'Medium added.' : 'Medium updated.');
+          this.notice.set(message);
+          this.toast.success(message);
           this.load(true);
         },
-        error: (error: unknown) => this.formError.set(this.messageOf(error)),
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.formError.set(message);
+          this.toast.error(message);
+        },
       });
   }
 
@@ -279,8 +302,15 @@ export class Mediums {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
-        next: () => this.load(true),
-        error: (error: unknown) => this.actionError.set(this.messageOf(error)),
+        next: () => {
+          this.toast.success(next === 'active' ? 'Medium activated.' : 'Medium deactivated.');
+          this.load(true);
+        },
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.actionError.set(message);
+          this.toast.error(message);
+        },
       });
   }
 
@@ -312,6 +342,7 @@ export class Mediums {
         next: () => {
           this.confirmId.set(null);
           this.notice.set('Medium deleted.');
+          this.toast.success('Medium deleted.');
 
           if (this.rows().length === 1 && this.page() > 1) {
             this.page.update((page) => page - 1);
@@ -319,7 +350,11 @@ export class Mediums {
 
           this.load(true);
         },
-        error: (error: unknown) => this.actionError.set(this.messageOf(error)),
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.actionError.set(message);
+          this.toast.error(message);
+        },
       });
   }
 
@@ -341,9 +376,14 @@ export class Mediums {
       .subscribe({
         next: () => {
           this.notice.set('Medium restored.');
+          this.toast.success('Medium restored.');
           this.load(true);
         },
-        error: (error: unknown) => this.actionError.set(this.messageOf(error)),
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.actionError.set(message);
+          this.toast.error(message);
+        },
       });
   }
 

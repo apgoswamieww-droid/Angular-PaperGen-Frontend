@@ -13,6 +13,7 @@ import type { StandardRecord } from '../../core/api/standards.types';
 import type { SubjectRecord } from '../../core/api/subjects.types';
 import type { TopicRecord, TopicsPage } from '../../core/api/topics.types';
 import { AuthService } from '../../core/auth/auth.service';
+import { ToastService } from '../../shared/toast/toast.service';
 import { Questions } from './questions';
 
 const MEDIUMS: MediumRecord[] = [
@@ -232,6 +233,8 @@ describe('Questions', () => {
   let auth: AuthService;
 
   beforeEach(async () => {
+    localStorage.removeItem('pg.questions.columns');
+
     await TestBed.configureTestingModule({
       imports: [Questions],
       providers: [
@@ -246,14 +249,18 @@ describe('Questions', () => {
     fixture = TestBed.createComponent(Questions);
   });
 
-  afterEach(() => httpMock.verify());
+  afterEach(() => {
+    localStorage.removeItem('pg.questions.columns');
+    TestBed.inject(ToastService).close();
+    httpMock.verify();
+  });
 
   function element(): HTMLElement {
     return fixture.nativeElement as HTMLElement;
   }
 
   function rows(): HTMLElement[] {
-    return Array.from(element().querySelectorAll<HTMLElement>('tbody tr'));
+    return Array.from(element().querySelectorAll<HTMLElement>('tbody tr[data-question]'));
   }
 
   function flushMasters(): void {
@@ -395,13 +402,34 @@ describe('Questions', () => {
     update.flush({ ...QUESTIONS[0], status: 'inactive' });
     fixture.detectChanges();
 
-    expect(element().textContent).toContain('Question deactivated.');
+    expect(document.body.querySelector('.pg-swal-toast--success')?.textContent).toContain(
+      'Question deactivated.',
+    );
 
     flushQuestions({
       ...PAGE,
       items: [{ ...QUESTIONS[0], status: 'inactive' }, QUESTIONS[1]],
       summary: { total: 2, active: 0, inactive: 2, deleted: 0 },
     });
+  });
+
+  it('shows a top-right error toast when an action fails', () => {
+    signIn();
+    flushMasters();
+    flushQuestions();
+
+    element().querySelector<HTMLButtonElement>('[data-action="deactivate"]')?.click();
+    fixture.detectChanges();
+
+    const update = httpMock.expectOne(
+      (request) => request.url === '/api/questions/q1' && request.method === 'PATCH',
+    );
+    update.flush({ message: 'Unable to update question.' }, { status: 400, statusText: 'Bad' });
+    fixture.detectChanges();
+
+    const errorToast = document.body.querySelector('.pg-swal-toast--error');
+    expect(errorToast).not.toBeNull();
+    expect(errorToast?.textContent).toContain('Unable to update question.');
   });
 
   it('asks for confirmation before deleting and restores a deleted question', () => {
@@ -428,7 +456,9 @@ describe('Questions', () => {
       summary: { total: 1, active: 0, inactive: 0, deleted: 1 },
     });
 
-    expect(element().textContent).toContain('Question deleted.');
+    expect(document.body.querySelector('.pg-swal-toast--success')?.textContent).toContain(
+      'Question deleted.',
+    );
     expect(element().querySelector('[data-action="restore"]')).not.toBeNull();
 
     element().querySelector<HTMLButtonElement>('[data-action="restore"]')?.click();
@@ -442,6 +472,306 @@ describe('Questions', () => {
 
     flushQuestions();
 
-    expect(element().textContent).toContain('Question restored.');
+    expect(document.body.querySelector('.pg-swal-toast--success')?.textContent).toContain(
+      'Question restored.',
+    );
+  });
+
+  it('toggles column visibility, keeps Question required, and persists selection', () => {
+    signIn();
+    flushMasters();
+    flushQuestions();
+
+    const visibleHeaders = (): Array<string | null> =>
+      Array.from(element().querySelectorAll('thead th[data-column]')).map((th) =>
+        th.getAttribute('data-column'),
+      );
+
+    expect(visibleHeaders()).toEqual([
+      'question',
+      'location',
+      'type',
+      'difficulty',
+      'status',
+      'actions',
+    ]);
+    expect(element().querySelector('[data-testid="columns-toggle"]')?.textContent).toContain('6/7');
+
+    element().querySelector<HTMLButtonElement>('[data-testid="columns-toggle"]')?.click();
+    fixture.detectChanges();
+
+    const menu = element().querySelector('[data-testid="columns-menu"]');
+    expect(menu).not.toBeNull();
+
+    const questionToggle = element().querySelector<HTMLInputElement>(
+      '[data-column-toggle="question"]',
+    );
+    expect(questionToggle?.checked).toBe(true);
+    expect(questionToggle?.disabled).toBe(true);
+
+    const toggleCheckbox = (column: string, checked: boolean): void => {
+      const checkbox = element().querySelector<HTMLInputElement>(
+        `[data-column-toggle="${column}"]`,
+      );
+
+      if (checkbox === null) {
+        throw new Error(`Column toggle ${column} not found`);
+      }
+
+      checkbox.checked = checked;
+      checkbox.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+    };
+
+    toggleCheckbox('location', false);
+    toggleCheckbox('updatedAt', true);
+
+    expect(visibleHeaders()).toEqual([
+      'question',
+      'type',
+      'difficulty',
+      'status',
+      'updatedAt',
+      'actions',
+    ]);
+    expect(rows()[0].querySelector('td[data-column="location"]')).toBeNull();
+    expect(rows()[0].querySelector('td[data-column="updatedAt"]')).not.toBeNull();
+
+    const saved = JSON.parse(localStorage.getItem('pg.questions.columns') ?? '[]') as string[];
+    expect(saved).toContain('updatedAt');
+    expect(saved).not.toContain('location');
+
+    element().querySelector<HTMLButtonElement>('[data-testid="columns-show-all"]')?.click();
+    fixture.detectChanges();
+    expect(visibleHeaders()).toEqual([
+      'question',
+      'location',
+      'type',
+      'difficulty',
+      'status',
+      'updatedAt',
+      'actions',
+    ]);
+    expect(element().querySelector('[data-testid="columns-toggle"]')?.textContent).toContain('7/7');
+
+    element().querySelector<HTMLButtonElement>('[data-testid="columns-reset"]')?.click();
+    fixture.detectChanges();
+    expect(visibleHeaders()).toEqual([
+      'question',
+      'location',
+      'type',
+      'difficulty',
+      'status',
+      'actions',
+    ]);
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    fixture.detectChanges();
+    expect(element().querySelector('[data-testid="columns-menu"]')).toBeNull();
+  });
+
+  it('restores saved columns from localStorage and ignores invalid values', () => {
+    flushMasters();
+    flushQuestions();
+
+    localStorage.setItem('pg.questions.columns', JSON.stringify(['status', 'bogus']));
+
+    const freshFixture = TestBed.createComponent(Questions);
+    const freshElement = freshFixture.nativeElement as HTMLElement;
+    freshFixture.detectChanges();
+
+    for (const [url, page] of MASTER_REQUESTS) {
+      httpMock.expectOne((request) => request.url === url && request.method === 'GET').flush(page);
+    }
+    httpMock
+      .expectOne((request) => request.url === '/api/questions' && request.method === 'GET')
+      .flush(PAGE);
+    freshFixture.detectChanges();
+
+    const headers = Array.from(freshElement.querySelectorAll('thead th[data-column]')).map((th) =>
+      th.getAttribute('data-column'),
+    );
+    expect(headers).toEqual(['question', 'status']);
+
+    freshFixture.destroy();
+  });
+
+  it('expands a child row to show extra question details and caches fetched record', () => {
+    signIn();
+    flushMasters();
+    flushQuestions();
+
+    const expandButtons = element().querySelectorAll<HTMLButtonElement>(
+      '[data-action="toggle-details"]',
+    );
+    expect(expandButtons.length).toBe(2);
+    expect(element().querySelector('[data-child-for="q1"]')).toBeNull();
+
+    expandButtons[0].click();
+    fixture.detectChanges();
+
+    const childRow = element().querySelector<HTMLElement>('[data-child-for="q1"]');
+    expect(childRow).not.toBeNull();
+    expect(childRow?.textContent).toContain('Loading options, answer key and notes');
+
+    const childCell = childRow?.querySelector<HTMLTableCellElement>('.child-row__cell');
+    expect(childCell?.getAttribute('colspan')).toBe('7');
+
+    httpMock
+      .expectOne((request) => request.url === '/api/questions/q1' && request.method === 'GET')
+      .flush({
+        ...QUESTIONS[0],
+        options: [
+          { key: 'A', text: '3', isCorrect: false },
+          { key: 'B', text: '4', isCorrect: true },
+        ],
+        answer: '4',
+        explanation: 'Two plus two equals four.',
+        source: 'Number workbook',
+        tags: ['Algebra'],
+        createdBy: 'u1',
+        createdByName: 'Asha Deshmukh',
+        updatedBy: 'u2',
+        updatedByName: 'Chetan Joshi',
+      });
+    fixture.detectChanges();
+
+    expect(childRow?.textContent).toContain('Two plus two equals four.');
+    expect(childRow?.textContent).toContain('Number workbook');
+    expect(childRow?.textContent).toContain('Algebra');
+    expect(childRow?.textContent).toContain('Asha Deshmukh');
+    expect(childRow?.textContent).toContain('Correct');
+
+    // Collapsing hides the child row, and re-expanding uses the cached detail without refetching.
+    expandButtons[0].click();
+    fixture.detectChanges();
+    expect(element().querySelector('[data-child-for="q1"]')).toBeNull();
+
+    expandButtons[0].click();
+    fixture.detectChanges();
+    expect(element().querySelector('[data-child-for="q1"]')?.textContent).toContain(
+      'Two plus two equals four.',
+    );
+  });
+
+  it('renders distinct color icon-only action buttons and clickable status badges with tooltips', () => {
+    signIn();
+    flushMasters();
+    flushQuestions();
+
+    const firstRow = rows()[0];
+    const actionsCell = firstRow.querySelector<HTMLElement>('td[data-column="actions"]');
+    const statusCell = firstRow.querySelector<HTMLElement>('td[data-column="status"]');
+
+    const viewBtn = actionsCell?.querySelector<HTMLAnchorElement>('[data-action="view"]');
+    const editBtn = actionsCell?.querySelector<HTMLAnchorElement>('[data-action="edit"]');
+    const deleteBtn = actionsCell?.querySelector<HTMLButtonElement>('[data-action="delete"]');
+
+    expect(viewBtn?.textContent?.trim()).toBe('');
+    expect(viewBtn?.classList.contains('pg-icon-btn--view')).toBe(true);
+    expect(viewBtn?.getAttribute('aria-label')).toBe('View question');
+
+    expect(editBtn?.textContent?.trim()).toBe('');
+    expect(editBtn?.classList.contains('pg-icon-btn--edit')).toBe(true);
+    expect(editBtn?.getAttribute('aria-label')).toBe('Edit question');
+
+    expect(deleteBtn?.textContent?.trim()).toBe('');
+    expect(deleteBtn?.classList.contains('pg-icon-btn--delete')).toBe(true);
+
+    // No separate activate/deactivate button inside Actions
+    expect(actionsCell?.querySelector('[data-action="deactivate"]')).toBeNull();
+    expect(actionsCell?.querySelector('[data-action="activate"]')).toBeNull();
+
+    // Status column badge acts as the toggle button
+    const statusBtn = statusCell?.querySelector<HTMLButtonElement>(
+      'button[data-action="deactivate"]',
+    );
+    expect(statusBtn?.textContent?.trim()).toBe('active');
+    statusBtn?.dispatchEvent(new Event('mouseenter'));
+    expect(document.body.querySelector('.pg-tooltip')?.textContent).toBe('Click to deactivate');
+    statusBtn?.dispatchEvent(new Event('mouseleave'));
+
+    // Inactive second row shows clickable inactive status badge
+    const secondRow = rows()[1];
+    const activateBadge = secondRow.querySelector<HTMLButtonElement>(
+      'td[data-column="status"] button[data-action="activate"]',
+    );
+    expect(activateBadge?.textContent?.trim()).toBe('inactive');
+
+    // Hovering Edit shows floating tooltip
+    editBtn?.dispatchEvent(new Event('mouseenter'));
+    expect(document.body.querySelector('.pg-tooltip')?.textContent).toBe('Edit question');
+    editBtn?.dispatchEvent(new Event('mouseleave'));
+
+    // Read-only users get static status pill without click action
+    signIn('staff');
+    fixture.detectChanges();
+    expect(rows()[0].querySelector('td[data-column="status"] button')).toBeNull();
+    expect(rows()[0].querySelector('td[data-column="status"] span.pill')?.textContent?.trim()).toBe(
+      'active',
+    );
+  });
+
+  it('filters by language/translationState, displays language chips, and bulk-translates selected rows', () => {
+    signIn();
+    flushMasters();
+    flushQuestions();
+
+    // First row has no linked translation so it renders "+ GU" action chip
+    expect(rows()[0].querySelector('[data-testid="add-translation-q1"]')?.textContent?.trim()).toBe(
+      '+ GU',
+    );
+
+    const langSelect = element().querySelector<HTMLSelectElement>(
+      '[data-testid="language-filter"]',
+    );
+
+    if (langSelect === null) {
+      throw new Error('Language filter not found');
+    }
+
+    langSelect.value = 'en';
+    langSelect.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    const filteredReq = httpMock.expectOne(
+      (candidate) => candidate.url === '/api/questions' && candidate.method === 'GET',
+    );
+    expect(filteredReq.request.params.get('language')).toBe('en');
+    filteredReq.flush(PAGE);
+    fixture.detectChanges();
+
+    // Select first question and trigger bulk translate
+    const checkbox = rows()[0].querySelector<HTMLInputElement>(
+      '[data-testid="select-question-q1"]',
+    );
+
+    if (checkbox === null) {
+      throw new Error('Selection checkbox not found');
+    }
+
+    checkbox.checked = true;
+    checkbox.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    element().querySelector<HTMLButtonElement>('[data-testid="bulk-translate-gu"]')?.click();
+
+    const bulkReq = httpMock.expectOne('/api/questions/bulk-translate');
+    expect(bulkReq.request.method).toBe('POST');
+    expect(bulkReq.request.body).toEqual({
+      questionIds: ['q1'],
+      targetLanguage: 'gu',
+      status: 'inactive',
+    });
+    bulkReq.flush({
+      createdCount: 1,
+      skippedCount: 0,
+      failedCount: 0,
+      createdIds: ['q3'],
+      errors: [],
+    });
+
+    flushQuestions();
+    fixture.detectChanges();
   });
 });

@@ -34,24 +34,6 @@
   }
 
   <section class="card">
-    @if (notice(); as notice) {
-      <p class="action-notice action-notice--success" role="status" data-testid="notice">
-        <app-icon name="check" />
-        <span class="notice-body">{{ notice }}</span>
-        <button type="button" class="notice-dismiss" (click)="dismissNotice()">
-          <app-icon name="x" />
-          <span class="sr-only">Dismiss</span>
-        </button>
-      </p>
-    }
-
-    @if (actionError(); as actionError) {
-      <p class="action-error" role="alert" data-testid="action-error">
-        <app-icon name="alert-circle" />
-        {{ actionError }}
-      </p>
-    }
-
     @if (mastersError(); as mastersError) {
       <p class="action-error" role="alert">
         <app-icon name="alert-circle" />
@@ -96,6 +78,74 @@
         />
         <span>Show deleted</span>
       </label>
+
+      <div class="columns-control" #columnsMenu>
+        <button
+          type="button"
+          class="btn-ghost columns-trigger"
+          [class.is-open]="columnsMenuOpen()"
+          data-testid="columns-toggle"
+          aria-haspopup="true"
+          [attr.aria-expanded]="columnsMenuOpen()"
+          (click)="toggleColumnsMenu()"
+        >
+          <app-icon name="columns" />
+          <span>Columns</span>
+          <span class="columns-count">{{ visibleColumnCount() }}/{{ columns.length }}</span>
+          <app-icon name="chevron-down" class="columns-trigger__chevron" />
+        </button>
+
+        @if (columnsMenuOpen()) {
+          <div
+            class="columns-menu"
+            role="dialog"
+            aria-label="Toggle table columns"
+            data-testid="columns-menu"
+          >
+            <div class="columns-menu__head">
+              <span class="columns-menu__title">Visible columns</span>
+              <div class="columns-menu__actions">
+                <button
+                  type="button"
+                  class="columns-menu__link"
+                  data-testid="columns-show-all"
+                  [disabled]="allColumnsVisible()"
+                  (click)="showAllColumns()"
+                >
+                  Show all
+                </button>
+                <button
+                  type="button"
+                  class="columns-menu__link"
+                  data-testid="columns-reset"
+                  [disabled]="isDefaultColumns()"
+                  (click)="resetColumns()"
+                >
+                  Reset
+                </button>
+              </div>
+            </div>
+
+            <div class="columns-menu__list">
+              @for (column of columns; track column.key) {
+                <label class="columns-menu__item" [class.is-locked]="column.locked">
+                  <input
+                    type="checkbox"
+                    [checked]="isColumnVisible(column.key)"
+                    [disabled]="column.locked === true"
+                    [attr.data-column-toggle]="column.key"
+                    (change)="toggleColumn(column.key, $any($event.target).checked)"
+                  />
+                  <span>{{ column.label }}</span>
+                  @if (column.locked) {
+                    <span class="columns-menu__tag">Required</span>
+                  }
+                </label>
+              }
+            </div>
+          </div>
+        }
+      </div>
     </div>
 
     <div class="filter-grid" data-testid="question-filters">
@@ -214,12 +264,71 @@
         </select>
       </label>
 
+      <label class="field">
+        <span class="field__label">Language</span>
+        <select
+          data-testid="language-filter"
+          [value]="languageFilter()"
+          (change)="setLanguageFilter($any($event.target).value)"
+        >
+          <option value="all">All languages</option>
+          <option value="en">English</option>
+          <option value="gu">Gujarati</option>
+        </select>
+      </label>
+
+      <label class="field">
+        <span class="field__label">Translation</span>
+        <select
+          data-testid="translation-state-filter"
+          [value]="translationStateFilter()"
+          (change)="setTranslationStateFilter($any($event.target).value)"
+        >
+          <option value="all">All</option>
+          <option value="bilingual">Bilingual (EN + GU)</option>
+          <option value="missing_gu">Missing Gujarati</option>
+          <option value="missing_en">Missing English</option>
+          <option value="single">Single language only</option>
+        </select>
+      </label>
+
       @if (hasFilters()) {
         <button type="button" class="btn-ghost filter-clear" (click)="clearFilters()">
           Clear filters
         </button>
       }
     </div>
+
+    @if (canManage() && selectedCount() > 0) {
+      <div class="bulk-bar" data-testid="bulk-translate-bar">
+        <span class="bulk-bar__count">{{ selectedCount() }} selected</span>
+        <div class="bulk-bar__actions">
+          <button
+            type="button"
+            class="btn-primary btn-compact"
+            data-testid="bulk-translate-gu"
+            [disabled]="bulkBusy()"
+            (click)="bulkTranslate('gu')"
+          >
+            <app-icon name="globe" />
+            {{ bulkBusy() ? 'Generating…' : 'Generate Gujarati drafts' }}
+          </button>
+          <button
+            type="button"
+            class="btn-ghost btn-compact"
+            data-testid="bulk-translate-en"
+            [disabled]="bulkBusy()"
+            (click)="bulkTranslate('en')"
+          >
+            <app-icon name="globe" />
+            Generate English drafts
+          </button>
+          <button type="button" class="btn-ghost btn-compact" (click)="clearSelection()">
+            Clear
+          </button>
+        </div>
+      </div>
+    }
 
     @if (loading()) {
       <div class="state" role="status">
@@ -237,40 +346,55 @@
         <table class="data-table">
           <thead>
             <tr>
-              <th>
-                <button type="button" class="th-sort" data-sort="text" (click)="sortBy('text')">
-                  Question
-                  @if (sort() === 'text') {
-                    <app-icon
-                      name="chevron-down"
-                      class="th-sort__icon"
-                      [class.is-asc]="dir() === 'asc'"
-                    />
-                  }
-                </button>
-              </th>
-              <th>Location</th>
-              <th>Type</th>
-              <th>Difficulty</th>
-              <th>Status</th>
-              <th>
-                <button
-                  type="button"
-                  class="th-sort"
-                  data-sort="updatedAt"
-                  (click)="sortBy('updatedAt')"
-                >
-                  Updated
-                  @if (sort() === 'updatedAt') {
-                    <app-icon
-                      name="chevron-down"
-                      class="th-sort__icon"
-                      [class.is-asc]="dir() === 'asc'"
-                    />
-                  }
-                </button>
-              </th>
-              <th aria-label="Actions"></th>
+              <th class="col-expand" aria-label="Details"></th>
+              @if (isColumnVisible('question')) {
+                <th data-column="question">
+                  <button type="button" class="th-sort" data-sort="text" (click)="sortBy('text')">
+                    Question
+                    @if (sort() === 'text') {
+                      <app-icon
+                        name="chevron-down"
+                        class="th-sort__icon"
+                        [class.is-asc]="dir() === 'asc'"
+                      />
+                    }
+                  </button>
+                </th>
+              }
+              @if (isColumnVisible('location')) {
+                <th data-column="location">Location</th>
+              }
+              @if (isColumnVisible('type')) {
+                <th data-column="type">Type</th>
+              }
+              @if (isColumnVisible('difficulty')) {
+                <th data-column="difficulty">Difficulty</th>
+              }
+              @if (isColumnVisible('status')) {
+                <th data-column="status">Status</th>
+              }
+              @if (isColumnVisible('updatedAt')) {
+                <th data-column="updatedAt">
+                  <button
+                    type="button"
+                    class="th-sort"
+                    data-sort="updatedAt"
+                    (click)="sortBy('updatedAt')"
+                  >
+                    Updated
+                    @if (sort() === 'updatedAt') {
+                      <app-icon
+                        name="chevron-down"
+                        class="th-sort__icon"
+                        [class.is-asc]="dir() === 'asc'"
+                      />
+                    }
+                  </button>
+                </th>
+              }
+              @if (isColumnVisible('actions')) {
+                <th data-column="actions" aria-label="Actions"></th>
+              }
             </tr>
           </thead>
           <tbody>
@@ -278,109 +402,355 @@
               <tr
                 [attr.data-question]="question.text"
                 [class.is-deleted]="question.deletedAt !== null"
+                [class.is-expanded]="isRowExpanded(question.id)"
               >
-                <td class="question-cell">
-                  <a class="question-text" [routerLink]="['/questions', question.id]">
-                    {{ displayText(question.text) }}
-                  </a>
-                  <span class="question-meta">
-                    @if (question.optionCount > 0) {
-                      {{ question.optionCount }} options
-                    } @else {
-                      Written answer
-                    }
-                    <span class="meta-dot"></span>
-                    {{ question.hasAnswer ? 'Answer key ready' : 'No answer key' }}
-                  </span>
+                <td class="col-expand">
+                  <button
+                    type="button"
+                    class="row-expand-btn"
+                    [class.is-expanded]="isRowExpanded(question.id)"
+                    [attr.aria-expanded]="isRowExpanded(question.id)"
+                    [attr.aria-label]="
+                      isRowExpanded(question.id) ? 'Hide question details' : 'Show question details'
+                    "
+                    data-action="toggle-details"
+                    (click)="toggleRowExpanded(question)"
+                  >
+                    <app-icon name="chevron-down" />
+                  </button>
                 </td>
-                <td>
-                  <span class="standard-cell">
-                    <span class="standard-cell__name">{{ questionLocation(question) }}</span>
-                    <span class="medium-cell">{{ lineageLabel(question) }}</span>
-                  </span>
-                </td>
-                <td>{{ question.questionTypeName }}</td>
-                <td>
-                  <span class="standard-cell standard-cell--stacked">
-                    <span class="standard-cell__name">{{ question.difficultyLevelName }}</span>
-                    @if (question.bloomLevelName !== null) {
-                      <span class="medium-cell">{{ question.bloomLevelName }}</span>
-                    }
-                  </span>
-                </td>
-                <td>
-                  <span [class]="'pill pill--' + question.status">{{ question.status }}</span>
-                </td>
-                <td>{{ dateLabel(question.updatedAt) }}</td>
-                <td class="row-actions">
-                  <a class="btn-ghost" [routerLink]="['/questions', question.id]">View</a>
-                  @if (question.deletedAt !== null) {
-                    @if (canManage()) {
-                      <button
-                        type="button"
-                        class="btn-ghost"
-                        [disabled]="busyId() === question.id"
-                        data-action="restore"
-                        (click)="restore(question)"
-                      >
-                        @if (busyId() === question.id) {
-                          Working&hellip;
-                        } @else {
-                          Restore
-                        }
-                      </button>
-                    } @else {
-                      <span class="deleted-tag">Deleted</span>
-                    }
-                  } @else if (canManage()) {
-                    @if (confirmId() === question.id) {
-                      <span class="confirm">
-                        <span class="confirm__text">Delete this question?</span>
-                        <button
-                          type="button"
-                          class="btn-ghost btn-ghost--danger"
-                          [disabled]="busyId() === question.id"
-                          data-action="confirm-delete"
-                          (click)="confirmDelete(question)"
-                        >
-                          Confirm
-                        </button>
-                        <button type="button" class="btn-ghost" (click)="cancelDelete()">
-                          Cancel
-                        </button>
-                      </span>
-                    } @else {
-                      <a
-                        class="btn-ghost"
-                        [routerLink]="['/questions', question.id, 'edit']"
-                        data-action="edit"
-                      >
-                        Edit
+                @if (isColumnVisible('question')) {
+                  <td class="question-cell" data-column="question">
+                    <div class="question-cell__head">
+                      @if (canManage() && question.deletedAt === null) {
+                        <input
+                          type="checkbox"
+                          class="row-select-box"
+                          [checked]="isRowSelected(question.id)"
+                          [attr.aria-label]="'Select question ' + question.id"
+                          [attr.data-testid]="'select-question-' + question.id"
+                          (change)="toggleRowSelection(question.id, $any($event.target).checked)"
+                        />
+                      }
+                      <a class="question-text" [routerLink]="['/questions', question.id]">
+                        {{ displayText(question.text) }}
                       </a>
+                    </div>
+                    <span class="question-meta">
+                      <span class="lang-chip" [class.lang-chip--gu]="languageOf(question) === 'gu'">
+                        {{ languageBadgeLabel(languageOf(question)) }}
+                      </span>
+                      @for (linked of question.linkedTranslations ?? []; track linked.id) {
+                        <a
+                          class="lang-chip lang-chip--linked"
+                          [routerLink]="['/questions', linked.id]"
+                          [pgTooltip]="
+                            'Open linked ' +
+                            (linked.language === 'gu' ? 'Gujarati' : 'English') +
+                            ' version'
+                          "
+                        >
+                          {{ languageBadgeLabel(linked.language) }}
+                          @if (linked.translationStatus === 'ai_draft') {
+                            · Draft
+                          }
+                        </a>
+                      }
+                      @if (canManage() && question.deletedAt === null) {
+                        @if (missingTargetLanguage(question); as missingLang) {
+                          <a
+                            class="lang-chip lang-chip--add"
+                            [routerLink]="['/questions/new']"
+                            [queryParams]="{ translateFrom: question.id }"
+                            [attr.data-testid]="'add-translation-' + question.id"
+                            [pgTooltip]="
+                              'Generate ' +
+                              (missingLang === 'gu' ? 'Gujarati' : 'English') +
+                              ' version'
+                            "
+                          >
+                            + {{ languageBadgeLabel(missingLang) }}
+                          </a>
+                        }
+                      }
+                      <span class="meta-dot"></span>
+                      @if (question.optionCount > 0) {
+                        {{ question.optionCount }} options
+                      } @else {
+                        Written answer
+                      }
+                      <span class="meta-dot"></span>
+                      {{ question.hasAnswer ? 'Answer key ready' : 'No answer key' }}
+                    </span>
+                  </td>
+                }
+                @if (isColumnVisible('location')) {
+                  <td data-column="location">
+                    <span class="standard-cell standard-cell--stacked">
+                      <span class="standard-cell__name">{{ questionLocation(question) }}</span>
+                      <span class="medium-cell">{{ lineageLabel(question) }}</span>
+                    </span>
+                  </td>
+                }
+                @if (isColumnVisible('type')) {
+                  <td data-column="type">{{ question.questionTypeName }}</td>
+                }
+                @if (isColumnVisible('difficulty')) {
+                  <td data-column="difficulty">
+                    <span class="standard-cell standard-cell--stacked">
+                      <span class="standard-cell__name">{{ question.difficultyLevelName }}</span>
+                      @if (question.bloomLevelName !== null) {
+                        <span class="medium-cell">{{ question.bloomLevelName }}</span>
+                      }
+                    </span>
+                  </td>
+                }
+                @if (isColumnVisible('status')) {
+                  <td data-column="status">
+                    @if (canManage() && question.deletedAt === null) {
                       <button
                         type="button"
-                        class="btn-ghost"
+                        [class]="'pill pill--button pill--' + question.status"
                         [disabled]="busyId() === question.id"
                         [attr.data-action]="
                           question.status === 'active' ? 'deactivate' : 'activate'
                         "
+                        [attr.aria-label]="
+                          question.status === 'active' ? 'Deactivate question' : 'Activate question'
+                        "
+                        [pgTooltip]="
+                          question.status === 'active' ? 'Click to deactivate' : 'Click to activate'
+                        "
                         (click)="toggleStatus(question)"
                       >
-                        {{ question.status === 'active' ? 'Deactivate' : 'Activate' }}
+                        {{ question.status }}
                       </button>
-                      <button
-                        type="button"
-                        class="btn-ghost btn-ghost--danger"
-                        [disabled]="busyId() === question.id"
-                        data-action="delete"
-                        (click)="requestDelete(question)"
-                      >
-                        Delete
-                      </button>
+                    } @else {
+                      <span [class]="'pill pill--' + question.status">{{ question.status }}</span>
                     }
-                  }
-                </td>
+                  </td>
+                }
+                @if (isColumnVisible('updatedAt')) {
+                  <td data-column="updatedAt">{{ dateLabel(question.updatedAt) }}</td>
+                }
+                @if (isColumnVisible('actions')) {
+                  <td class="row-actions" data-column="actions">
+                    <div class="pg-action-group">
+                      <a
+                        class="pg-icon-btn pg-icon-btn--view"
+                        [routerLink]="['/questions', question.id]"
+                        data-action="view"
+                        aria-label="View question"
+                        pgTooltip="View question"
+                      >
+                        <app-icon name="eye" />
+                      </a>
+                      @if (question.deletedAt !== null) {
+                        @if (canManage()) {
+                          <button
+                            type="button"
+                            class="pg-icon-btn pg-icon-btn--restore"
+                            [disabled]="busyId() === question.id"
+                            data-action="restore"
+                            aria-label="Restore question"
+                            [pgTooltip]="
+                              busyId() === question.id ? 'Restoring…' : 'Restore question'
+                            "
+                            (click)="restore(question)"
+                          >
+                            <app-icon name="rotate-cw" />
+                          </button>
+                        } @else {
+                          <span class="deleted-tag">Deleted</span>
+                        }
+                      } @else if (canManage()) {
+                        @if (confirmId() === question.id) {
+                          <span class="confirm">
+                            <span class="confirm__text">Delete this question?</span>
+                            <button
+                              type="button"
+                              class="btn-ghost btn-ghost--danger"
+                              [disabled]="busyId() === question.id"
+                              data-action="confirm-delete"
+                              (click)="confirmDelete(question)"
+                            >
+                              Confirm
+                            </button>
+                            <button type="button" class="btn-ghost" (click)="cancelDelete()">
+                              Cancel
+                            </button>
+                          </span>
+                        } @else {
+                          <a
+                            class="pg-icon-btn pg-icon-btn--edit"
+                            [routerLink]="['/questions', question.id, 'edit']"
+                            data-action="edit"
+                            aria-label="Edit question"
+                            pgTooltip="Edit question"
+                          >
+                            <app-icon name="edit" />
+                          </a>
+                          <button
+                            type="button"
+                            class="pg-icon-btn pg-icon-btn--delete"
+                            [disabled]="busyId() === question.id"
+                            data-action="delete"
+                            aria-label="Delete question"
+                            pgTooltip="Delete question"
+                            (click)="requestDelete(question)"
+                          >
+                            <app-icon name="trash" />
+                          </button>
+                        }
+                      }
+                    </div>
+                  </td>
+                }
               </tr>
+              @if (isRowExpanded(question.id)) {
+                <tr class="child-row" [attr.data-child-for]="question.id">
+                  <td class="child-row__cell" [attr.colspan]="tableColumnSpan()">
+                    <div class="child-detail">
+                      <div class="child-detail__main">
+                        <div class="child-detail__block">
+                          <span class="child-detail__label">Full question</span>
+                          <p class="child-detail__prompt">
+                            <app-math-content
+                              [content]="detailFor(question.id)?.text ?? question.text"
+                            />
+                          </p>
+                        </div>
+
+                        @if (isDetailLoading(question.id)) {
+                          <div class="child-detail__state" role="status">
+                            <span class="spinner spinner--sm" aria-hidden="true"></span>
+                            <span>Loading options, answer key and notes&hellip;</span>
+                          </div>
+                        } @else if (detailErrorFor(question.id); as detailError) {
+                          <div class="child-detail__error" role="alert">
+                            <app-icon name="alert-circle" />
+                            <span>{{ detailError }}</span>
+                            <button
+                              type="button"
+                              class="btn-ghost"
+                              (click)="retryQuestionDetail(question.id)"
+                            >
+                              Retry
+                            </button>
+                          </div>
+                        } @else if (detailFor(question.id); as detail) {
+                          @if (detail.options.length > 0) {
+                            <div class="child-detail__block">
+                              <span class="child-detail__label">Options</span>
+                              <ol class="child-options">
+                                @for (option of detail.options; track $index) {
+                                  <li
+                                    class="child-options__item"
+                                    [class.is-correct]="option.isCorrect"
+                                  >
+                                    <span class="child-options__key">{{
+                                      optionLabel(option)
+                                    }}</span>
+                                    <span class="child-options__text">
+                                      <app-math-content [content]="option.text" align="left" />
+                                    </span>
+                                    @if (option.isCorrect) {
+                                      <span class="child-options__badge">
+                                        <app-icon name="check" />
+                                        Correct
+                                      </span>
+                                    }
+                                  </li>
+                                }
+                              </ol>
+                            </div>
+                          }
+
+                          @if (detail.answer !== '' || detail.explanation !== '') {
+                            <div class="child-detail__answers">
+                              @if (detail.answer !== '') {
+                                <div class="child-detail__panel child-detail__panel--answer">
+                                  <span class="child-detail__label">Answer key</span>
+                                  <p class="child-detail__copy">
+                                    <app-math-content [content]="detail.answer" />
+                                  </p>
+                                </div>
+                              }
+                              @if (detail.explanation !== '') {
+                                <div class="child-detail__panel">
+                                  <span class="child-detail__label">Explanation</span>
+                                  <p class="child-detail__copy">
+                                    <app-math-content [content]="detail.explanation" />
+                                  </p>
+                                </div>
+                              }
+                            </div>
+                          }
+                        }
+                      </div>
+
+                      <dl class="child-meta">
+                        <div class="child-meta__item">
+                          <dt>Curriculum</dt>
+                          <dd>
+                            {{ question.mediumName }} / {{ question.standardName }} /
+                            {{ question.subjectName }}
+                          </dd>
+                        </div>
+                        <div class="child-meta__item">
+                          <dt>Chapter &amp; topic</dt>
+                          <dd>
+                            {{ question.chapterName }}
+                            @if (question.topicName !== null) {
+                              / {{ question.topicName }}
+                            }
+                          </dd>
+                        </div>
+                        <div class="child-meta__item">
+                          <dt>Bloom level</dt>
+                          <dd>{{ question.bloomLevelName ?? 'Not specified' }}</dd>
+                        </div>
+                        <div class="child-meta__item">
+                          <dt>Created</dt>
+                          <dd>
+                            {{ dateLabel(question.createdAt) }}
+                            @if (detailFor(question.id)?.createdByName; as createdBy) {
+                              &middot; {{ createdBy }}
+                            }
+                          </dd>
+                        </div>
+                        <div class="child-meta__item">
+                          <dt>Updated</dt>
+                          <dd>
+                            {{ dateLabel(question.updatedAt) }}
+                            @if (detailFor(question.id)?.updatedByName; as updatedBy) {
+                              &middot; {{ updatedBy }}
+                            }
+                          </dd>
+                        </div>
+                        @if (detailFor(question.id); as detail) {
+                          @if (detail.source !== '') {
+                            <div class="child-meta__item">
+                              <dt>Source</dt>
+                              <dd>{{ detail.source }}</dd>
+                            </div>
+                          }
+                          @if (detail.tags.length > 0) {
+                            <div class="child-meta__item child-meta__item--wide">
+                              <dt>Tags</dt>
+                              <dd class="child-tags">
+                                @for (tag of detail.tags; track tag) {
+                                  <span class="child-tag">{{ tag }}</span>
+                                }
+                              </dd>
+                            </div>
+                          }
+                        }
+                      </dl>
+                    </div>
+                  </td>
+                </tr>
+              }
             }
           </tbody>
         </table>

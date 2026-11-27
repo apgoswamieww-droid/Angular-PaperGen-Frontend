@@ -5,6 +5,7 @@ import { ActivatedRoute, provideRouter, Router } from '@angular/router';
 import { apiErrorInterceptor } from '../../core/api/api-error.interceptor';
 import type { QuestionRecord } from '../../core/api/questions.types';
 import { AuthService } from '../../core/auth/auth.service';
+import { ToastService } from '../../shared/toast/toast.service';
 import { QuestionDetail } from './question-detail';
 
 const QUESTION: QuestionRecord = {
@@ -77,7 +78,10 @@ describe('QuestionDetail', () => {
     router = TestBed.inject(Router);
   });
 
-  afterEach(() => httpMock.verify());
+  afterEach(() => {
+    TestBed.inject(ToastService).close();
+    httpMock.verify();
+  });
 
   function element(): HTMLElement {
     return fixture.nativeElement as HTMLElement;
@@ -126,22 +130,22 @@ describe('QuestionDetail', () => {
     expect(element().querySelector('[data-testid="edit-question"]')).not.toBeNull();
   });
 
-  it('places options directly after the question and audit details at the bottom', () => {
+  it('places options and answer key in the main column and metadata in the sidebar', () => {
     signIn();
     createDetail();
     flushQuestion();
 
-    const headings = Array.from(element().querySelectorAll('.detail-card h2')).map((heading) =>
-      heading.textContent?.trim(),
+    const mainHeadings = Array.from(element().querySelectorAll('.detail-main .detail-card h2')).map(
+      (heading) => heading.textContent?.trim(),
     );
 
-    expect(headings).toEqual([
-      'Options',
-      'Classification',
-      'Record',
-      'Answer & explanation',
-      'Audit trail',
-    ]);
+    expect(mainHeadings).toEqual(['Options', 'Answer & explanation']);
+
+    const sidebarHeadings = Array.from(
+      element().querySelectorAll('.detail-sidebar .detail-card h2'),
+    ).map((heading) => heading.textContent?.trim());
+
+    expect(sidebarHeadings).toEqual(['Classification', 'Record', 'Audit trail']);
 
     const correctOption = element().querySelector('.option-item.is-correct');
 
@@ -199,7 +203,9 @@ describe('QuestionDetail', () => {
     request.flush({ ...QUESTION, status: 'inactive' });
     fixture.detectChanges();
 
-    expect(element().textContent).toContain('Question deactivated.');
+    expect(document.body.querySelector('.pg-swal-toast--success')?.textContent).toContain(
+      'Question deactivated.',
+    );
   });
 
   it('deletes after confirmation and returns to the list', () => {
@@ -243,6 +249,83 @@ describe('QuestionDetail', () => {
       .flush({ ...QUESTION });
     fixture.detectChanges();
 
-    expect(element().textContent).toContain('Question restored.');
+    expect(document.body.querySelector('.pg-swal-toast--success')?.textContent).toContain(
+      'Question restored.',
+    );
+  });
+
+  it('left-aligns display-mode LaTeX and MathType equation options', () => {
+    signIn();
+    createDetail();
+    flushQuestion({
+      ...QUESTION,
+      options: [
+        { key: 'A', text: 'Plain option', isCorrect: false },
+        { key: 'B', text: '$$\\frac{1}{2}$$', isCorrect: true },
+      ],
+    });
+
+    const mathHosts = Array.from(
+      element().querySelectorAll('.option-item .option-body app-math-content'),
+    );
+
+    expect(mathHosts.length).toBe(2);
+    expect(mathHosts.every((host) => host.classList.contains('math-content--left'))).toBe(true);
+    expect(mathHosts[1].querySelector('.katex-display')).not.toBeNull();
+  });
+
+  it('shows Generate Gujarati CTA when single-language and compares side-by-side when linked', () => {
+    signIn('school_admin');
+    createDetail();
+    flushQuestion({
+      ...QUESTION,
+      language: 'en',
+      linkedTranslations: [],
+    });
+
+    expect(
+      element().querySelector('[data-testid="generate-translation-btn"]')?.textContent?.trim(),
+    ).toContain('Generate Gujarati');
+
+    createDetail();
+    flushQuestion({
+      ...QUESTION,
+      language: 'en',
+      translationGroupId: 'grp1',
+      linkedTranslations: [
+        {
+          id: 'q-gu',
+          language: 'gu',
+          mediumId: 'med2',
+          mediumName: 'Gujarati',
+          chapterName: 'સંખ્યા પદ્ધતિ',
+          status: 'inactive',
+          translationStatus: 'ai_draft',
+        },
+      ],
+    });
+
+    element().querySelector<HTMLButtonElement>('[data-testid="compare-bilingual-btn"]')?.click();
+    fixture.detectChanges();
+
+    httpMock
+      .expectOne((request) => request.url === '/api/questions/q-gu' && request.method === 'GET')
+      .flush({
+        ...QUESTION,
+        id: 'q-gu',
+        language: 'gu',
+        mediumId: 'med2',
+        mediumName: 'Gujarati',
+        text: '૨ + ૨ કેટલા થાય?',
+        options: [
+          { key: 'A', text: '૩', isCorrect: false },
+          { key: 'B', text: '૪', isCorrect: true },
+        ],
+      });
+    fixture.detectChanges();
+
+    const compareCard = element().querySelector('[data-testid="bilingual-compare-card"]');
+    expect(compareCard?.textContent).toContain('What is 2 + 2?');
+    expect(compareCard?.textContent).toContain('૨ + ૨ કેટલા થાય?');
   });
 });

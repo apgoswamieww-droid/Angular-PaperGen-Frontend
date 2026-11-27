@@ -15,6 +15,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { roleLabel as toRoleLabel } from '../../core/auth/session.utils';
 import { requiredValidator } from '../../shared/forms/validators';
 import { Icon } from '../../shared/icon/icon';
+import { ToastService } from '../../shared/toast/toast.service';
 
 const PASSWORD_MIN_LENGTH = 8;
 const PASSWORD_MAX_LENGTH = 128;
@@ -32,6 +33,7 @@ export class Settings {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly toast = inject(ToastService);
 
   protected readonly user = this.auth.user;
   protected readonly passwordExpired = this.auth.passwordExpired;
@@ -110,12 +112,16 @@ export class Settings {
     }
 
     if (currentPassword.value === newPassword.value) {
-      this.formError.set('New password must be different from your current password.');
+      const message = 'New password must be different from your current password.';
+      this.formError.set(message);
+      this.toast.error(message);
       return;
     }
 
     if (newPassword.value !== confirmPassword.value) {
-      this.formError.set('Passwords do not match.');
+      const message = 'Passwords do not match.';
+      this.formError.set(message);
+      this.toast.error(message);
       return;
     }
 
@@ -132,11 +138,16 @@ export class Settings {
       )
       .subscribe({
         next: () => {
+          const message = 'Password updated. Your other sessions have been signed out.';
           this.form.reset();
-          this.notice.set('Password updated. Your other sessions have been signed out.');
+          this.notice.set(message);
+          this.toast.success(message);
           void this.router.navigateByUrl('/dashboard');
         },
-        error: (error: ApiError) => this.formError.set(error.message),
+        error: (error: ApiError) => {
+          this.formError.set(error.message);
+          this.toast.error(error.message);
+        },
       });
   }
 }

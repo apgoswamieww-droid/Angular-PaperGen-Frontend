@@ -23,6 +23,9 @@ import type {
 import { AuthService } from '../../../core/auth/auth.service';
 import { requiredValidator } from '../../../shared/forms/validators';
 import { Icon } from '../../../shared/icon/icon';
+import { ToastService } from '../../../shared/toast/toast.service';
+import { TooltipDirective } from '../../../shared/tooltip/tooltip';
+import { equivalenceKeyValidators, optionalKeyPatch } from '../equivalence-key';
 
 type StatusFilter = StandardStatus | 'all';
 
@@ -32,7 +35,7 @@ const MEDIUMS_FETCH_LIMIT = 50;
 
 @Component({
   selector: 'app-standards',
-  imports: [ReactiveFormsModule, RouterLink, Icon],
+  imports: [ReactiveFormsModule, RouterLink, Icon, TooltipDirective],
   templateUrl: './standards.html',
   styleUrl: './standards.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -42,6 +45,7 @@ export class Standards {
   private readonly mediumsApi = inject(MediumsService);
   private readonly auth = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly toast = inject(ToastService);
 
   private readonly searchInput = new Subject<string>();
 
@@ -66,6 +70,7 @@ export class Standards {
 
   protected readonly formOpen = signal(false);
   protected readonly editingId = signal<string | null>(null);
+  private readonly initialEquivalenceKey = signal<string | null>(null);
   protected readonly saving = signal(false);
   protected readonly formError = signal<string | null>(null);
 
@@ -118,6 +123,10 @@ export class Standards {
     order: new FormControl(1, {
       nonNullable: true,
       validators: [requiredValidator, Validators.min(1), Validators.max(ORDER_MAX)],
+    }),
+    equivalenceKey: new FormControl('', {
+      nonNullable: true,
+      validators: equivalenceKeyValidators,
     }),
     status: new FormControl<StandardStatus>('active', { nonNullable: true }),
   });
@@ -238,7 +247,14 @@ export class Standards {
         : mediums[0].id;
 
     this.editingId.set(null);
-    this.form.reset({ name: '', mediumId: preferred, order: this.nextOrder(), status: 'active' });
+    this.initialEquivalenceKey.set(null);
+    this.form.reset({
+      name: '',
+      mediumId: preferred,
+      order: this.nextOrder(),
+      equivalenceKey: '',
+      status: 'active',
+    });
     this.formError.set(null);
     this.actionError.set(null);
     this.notice.set(null);
@@ -246,11 +262,14 @@ export class Standards {
   }
 
   protected openEdit(standard: StandardRecord): void {
+    const key = standard.equivalenceKey ?? null;
     this.editingId.set(standard.id);
+    this.initialEquivalenceKey.set(key);
     this.form.reset({
       name: standard.name,
       mediumId: standard.mediumId,
       order: standard.order,
+      equivalenceKey: key ?? '',
       status: standard.status,
     });
     this.formError.set(null);
@@ -263,6 +282,7 @@ export class Standards {
   protected closeForm(): void {
     this.formOpen.set(false);
     this.editingId.set(null);
+    this.initialEquivalenceKey.set(null);
     this.formError.set(null);
   }
 
@@ -321,6 +341,12 @@ export class Standards {
       mediumId: value.mediumId,
       order: Number(value.order),
       status: value.status,
+      ...optionalKeyPatch(
+        'equivalenceKey',
+        value.equivalenceKey,
+        editingId !== null,
+        this.initialEquivalenceKey(),
+      ),
     };
 
     this.saving.set(true);
@@ -338,11 +364,17 @@ export class Standards {
       )
       .subscribe({
         next: () => {
+          const message = editingId === null ? 'Standard added.' : 'Standard updated.';
           this.closeForm();
-          this.notice.set(editingId === null ? 'Standard added.' : 'Standard updated.');
+          this.notice.set(message);
+          this.toast.success(message);
           this.load(true);
         },
-        error: (error: unknown) => this.formError.set(this.messageOf(error)),
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.formError.set(message);
+          this.toast.error(message);
+        },
       });
   }
 
@@ -365,8 +397,15 @@ export class Standards {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
-        next: () => this.load(true),
-        error: (error: unknown) => this.actionError.set(this.messageOf(error)),
+        next: () => {
+          this.toast.success(next === 'active' ? 'Standard activated.' : 'Standard deactivated.');
+          this.load(true);
+        },
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.actionError.set(message);
+          this.toast.error(message);
+        },
       });
   }
 
@@ -398,6 +437,7 @@ export class Standards {
         next: () => {
           this.confirmId.set(null);
           this.notice.set('Standard deleted.');
+          this.toast.success('Standard deleted.');
 
           if (this.rows().length === 1 && this.page() > 1) {
             this.page.update((page) => page - 1);
@@ -405,7 +445,11 @@ export class Standards {
 
           this.load(true);
         },
-        error: (error: unknown) => this.actionError.set(this.messageOf(error)),
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.actionError.set(message);
+          this.toast.error(message);
+        },
       });
   }
 
@@ -427,9 +471,14 @@ export class Standards {
       .subscribe({
         next: () => {
           this.notice.set('Standard restored.');
+          this.toast.success('Standard restored.');
           this.load(true);
         },
-        error: (error: unknown) => this.actionError.set(this.messageOf(error)),
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.actionError.set(message);
+          this.toast.error(message);
+        },
       });
   }
 

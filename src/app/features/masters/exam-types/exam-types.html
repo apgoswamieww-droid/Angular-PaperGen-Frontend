@@ -246,78 +246,91 @@
                 </td>
                 <td>{{ examType.order }}</td>
                 <td>
-                  <span [class]="'pill pill--' + examType.status">{{ examType.status }}</span>
+                  @if (canManage() && examType.deletedAt === null) {
+                    <button
+                      type="button"
+                      [class]="'pill pill--button pill--' + examType.status"
+                      [disabled]="busyId() === examType.id"
+                      [attr.data-action]="examType.status === 'active' ? 'deactivate' : 'activate'"
+                      [attr.aria-label]="
+                        examType.status === 'active' ? 'Deactivate exam type' : 'Activate exam type'
+                      "
+                      [pgTooltip]="
+                        examType.status === 'active' ? 'Click to deactivate' : 'Click to activate'
+                      "
+                      (click)="toggleStatus(examType)"
+                    >
+                      {{ examType.status }}
+                    </button>
+                  } @else {
+                    <span [class]="'pill pill--' + examType.status">{{ examType.status }}</span>
+                  }
                 </td>
                 <td>{{ dateLabel(examType.createdAt) }}</td>
                 <td>{{ dateLabel(examType.updatedAt) }}</td>
                 <td>{{ dateLabel(examType.deletedAt) }}</td>
                 <td class="row-actions">
-                  @if (examType.deletedAt !== null) {
-                    @if (canManage()) {
-                      <button
-                        type="button"
-                        class="btn-ghost"
-                        [disabled]="busyId() === examType.id"
-                        data-action="restore"
-                        (click)="restore(examType)"
-                      >
-                        @if (busyId() === examType.id) {
-                          Working&hellip;
-                        } @else {
-                          Restore
-                        }
-                      </button>
-                    } @else {
-                      <span class="deleted-tag">Deleted</span>
-                    }
-                  } @else if (canManage()) {
-                    @if (confirmId() === examType.id) {
-                      <span class="confirm">
-                        <span class="confirm__text">Delete {{ examType.name }}?</span>
+                  <div class="pg-action-group">
+                    @if (examType.deletedAt !== null) {
+                      @if (canManage()) {
                         <button
                           type="button"
-                          class="btn-ghost btn-ghost--danger"
+                          class="pg-icon-btn pg-icon-btn--restore"
                           [disabled]="busyId() === examType.id"
-                          data-action="confirm-delete"
-                          (click)="confirmDelete(examType)"
+                          data-action="restore"
+                          aria-label="Restore exam type"
+                          [pgTooltip]="
+                            busyId() === examType.id ? 'Restoring…' : 'Restore exam type'
+                          "
+                          (click)="restore(examType)"
                         >
-                          Confirm
+                          <app-icon name="rotate-cw" />
                         </button>
-                        <button type="button" class="btn-ghost" (click)="cancelDelete()">
-                          Cancel
+                      } @else {
+                        <span class="deleted-tag">Deleted</span>
+                      }
+                    } @else if (canManage()) {
+                      @if (confirmId() === examType.id) {
+                        <span class="confirm">
+                          <span class="confirm__text">Delete {{ examType.name }}?</span>
+                          <button
+                            type="button"
+                            class="btn-ghost btn-ghost--danger"
+                            [disabled]="busyId() === examType.id"
+                            data-action="confirm-delete"
+                            (click)="confirmDelete(examType)"
+                          >
+                            Confirm
+                          </button>
+                          <button type="button" class="btn-ghost" (click)="cancelDelete()">
+                            Cancel
+                          </button>
+                        </span>
+                      } @else {
+                        <button
+                          type="button"
+                          class="pg-icon-btn pg-icon-btn--edit"
+                          data-action="edit"
+                          aria-label="Edit exam type"
+                          pgTooltip="Edit exam type"
+                          (click)="openEdit(examType)"
+                        >
+                          <app-icon name="edit" />
                         </button>
-                      </span>
-                    } @else {
-                      <button
-                        type="button"
-                        class="btn-ghost"
-                        data-action="edit"
-                        (click)="openEdit(examType)"
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        class="btn-ghost"
-                        [disabled]="busyId() === examType.id"
-                        [attr.data-action]="
-                          examType.status === 'active' ? 'deactivate' : 'activate'
-                        "
-                        (click)="toggleStatus(examType)"
-                      >
-                        {{ examType.status === 'active' ? 'Deactivate' : 'Activate' }}
-                      </button>
-                      <button
-                        type="button"
-                        class="btn-ghost btn-ghost--danger"
-                        [disabled]="busyId() === examType.id"
-                        data-action="delete"
-                        (click)="requestDelete(examType)"
-                      >
-                        Delete
-                      </button>
+                        <button
+                          type="button"
+                          class="pg-icon-btn pg-icon-btn--delete"
+                          [disabled]="busyId() === examType.id"
+                          data-action="delete"
+                          aria-label="Delete exam type"
+                          pgTooltip="Delete exam type"
+                          (click)="requestDelete(examType)"
+                        >
+                          <app-icon name="trash" />
+                        </button>
+                      }
                     }
-                  }
+                  </div>
                 </td>
               </tr>
             }

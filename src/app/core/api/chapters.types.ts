@@ -14,6 +14,7 @@ export interface ChapterRecord {
   mediumName: string;
   referenceType: ChapterReferenceType;
   order: number;
+  equivalenceKey?: string | null;
   status: ChapterStatus;
   createdAt: string;
   updatedAt: string;
@@ -51,6 +52,7 @@ export interface CreateChapterRequest {
   subjectId: string;
   referenceType: ChapterReferenceType;
   order: number;
+  equivalenceKey?: string | null;
   status?: ChapterStatus;
 }
 
@@ -59,5 +61,6 @@ export interface UpdateChapterRequest {
   subjectId?: string;
   referenceType?: ChapterReferenceType;
   order?: number;
+  equivalenceKey?: string | null;
   status?: ChapterStatus;
 }
