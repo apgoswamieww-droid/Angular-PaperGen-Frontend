@@ -297,8 +297,9 @@ describe('Users', () => {
       items: [{ ...USERS[0], status: 'suspended' }, USERS[1], USERS[2]],
     });
 
-    expect(rows()[0].textContent).toContain('suspended');
-    expect(rows()[0].querySelector('[data-action="activate"]')).not.toBeNull();
+    const nextToggle = rows()[0].querySelector<HTMLButtonElement>('[data-action="activate"]');
+    expect(nextToggle?.getAttribute('aria-checked')).toBe('false');
+    expect(nextToggle?.classList.contains('is-inactive')).toBe(true);
   });
 
   it('resets a password and reveals the generated value once', () => {
@@ -490,5 +491,206 @@ describe('Users on a role page', () => {
 
     expect(href).toContain('/users/u1/edit');
     expect(href).toContain('from=/users/students');
+  });
+
+  it('filters students by medium and standard and assigns subjects with inline checkboxes', () => {
+    signIn('u9');
+    createScoped('student', 'Students', '/users/students');
+    flushList({
+      ...SCOPED_PAGE,
+      items: [
+        {
+          id: 'stu1',
+          name: 'Aarav Patel',
+          email: 'aarav@greenwood.test',
+          phone: '',
+          role: 'student',
+          status: 'active',
+          lastLoginAt: null,
+          createdAt: '2026-10-03T10:00:00.000Z',
+          studentProfile: {
+            surname: 'Patel',
+            firstName: 'Aarav',
+            lastName: '',
+            grNumber: 'GR-1',
+            rollNumber: '1',
+            fatherFullName: '',
+            motherFullName: '',
+            gender: 'male',
+            dateOfBirth: null,
+            address: '',
+            mobile: '',
+            whatsappNumber: '',
+            stream: null,
+            scienceGroup: null,
+            subjectIds: ['sub1'],
+            aadhaarNumber: '',
+            mediumId: 'med1',
+            standardId: 'std1',
+            profilePicture: 'data:image/png;base64,iVBORw0KGgo=',
+          },
+        },
+      ],
+    });
+
+    expect(element().querySelector<HTMLImageElement>('.student-avatar__img')?.src).toContain(
+      'data:image/png;base64,iVBORw0KGgo=',
+    );
+
+    element().querySelector<HTMLButtonElement>('[data-testid="toggle-subject-filters"]')?.click();
+    fixture.detectChanges();
+
+    httpMock
+      .expectOne((r) => r.url === '/api/mediums')
+      .flush({
+        items: [{ id: 'med1', name: 'English', status: 'active' }],
+        total: 1,
+        page: 1,
+        pageSize: 50,
+      });
+    httpMock
+      .expectOne((r) => r.url === '/api/standards')
+      .flush({
+        items: [
+          { id: 'std1', name: 'STD-11', mediumId: 'med1', mediumName: 'English', status: 'active' },
+        ],
+        total: 1,
+        page: 1,
+        pageSize: 50,
+      });
+    httpMock
+      .expectOne((r) => r.url === '/api/subjects')
+      .flush({
+        items: [
+          {
+            id: 'sub1',
+            name: 'Physics',
+            standardId: 'std1',
+            mediumId: 'med1',
+            status: 'active',
+          },
+          {
+            id: 'sub2',
+            name: 'Chemistry',
+            standardId: 'std1',
+            mediumId: 'med1',
+            status: 'active',
+          },
+        ],
+        total: 2,
+        page: 1,
+        pageSize: 50,
+      });
+    fixture.detectChanges();
+
+    const stdSelect = element().querySelector<HTMLSelectElement>(
+      '[data-testid="student-standard-filter"]',
+    );
+
+    if (!stdSelect) {
+      throw new Error('Standard filter missing');
+    }
+
+    expect(stdSelect.options[1]?.textContent?.trim()).toBe('STD-11 (English)');
+
+    stdSelect.value = 'std1';
+    stdSelect.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    const filteredReq = httpMock.expectOne((r) => r.url === '/api/users' && r.method === 'GET');
+    expect(filteredReq.request.params.get('standardId')).toBe('std1');
+    expect(filteredReq.request.params.get('mediumId')).toBe('med1');
+    filteredReq.flush({
+      ...SCOPED_PAGE,
+      items: [
+        {
+          id: 'stu1',
+          name: 'Aarav Patel',
+          email: 'aarav@greenwood.test',
+          phone: '',
+          role: 'student',
+          status: 'active',
+          lastLoginAt: null,
+          createdAt: '2026-10-03T10:00:00.000Z',
+          studentProfile: {
+            surname: 'Patel',
+            firstName: 'Aarav',
+            lastName: '',
+            grNumber: 'GR-1',
+            rollNumber: '1',
+            fatherFullName: '',
+            motherFullName: '',
+            gender: 'male',
+            dateOfBirth: null,
+            address: '',
+            mobile: '',
+            whatsappNumber: '',
+            stream: null,
+            scienceGroup: null,
+            subjectIds: ['sub1'],
+            aadhaarNumber: '',
+            mediumId: 'med1',
+            standardId: 'std1',
+            profilePicture: '',
+          },
+        },
+      ],
+    });
+    fixture.detectChanges();
+
+    const chemBox = element().querySelector<HTMLInputElement>('[data-student-subject="stu1:sub2"]');
+
+    if (!chemBox) {
+      throw new Error('Chemistry checkbox missing');
+    }
+
+    expect(chemBox.checked).toBe(false);
+    chemBox.checked = true;
+    chemBox.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    const patchReq = httpMock.expectOne('/api/users/stu1/subjects');
+    expect(patchReq.request.method).toBe('PATCH');
+    expect(patchReq.request.body).toEqual({
+      subjectIds: ['sub1', 'sub2'],
+      mediumId: 'med1',
+      standardId: 'std1',
+    });
+    patchReq.flush({
+      id: 'stu1',
+      name: 'Aarav Patel',
+      email: 'aarav@greenwood.test',
+      phone: '',
+      role: 'student',
+      status: 'active',
+      lastLoginAt: null,
+      createdAt: '2026-10-03T10:00:00.000Z',
+      studentProfile: {
+        surname: 'Patel',
+        firstName: 'Aarav',
+        lastName: '',
+        grNumber: 'GR-1',
+        rollNumber: '1',
+        fatherFullName: '',
+        motherFullName: '',
+        gender: 'male',
+        dateOfBirth: null,
+        address: '',
+        mobile: '',
+        whatsappNumber: '',
+        stream: null,
+        scienceGroup: null,
+        subjectIds: ['sub1', 'sub2'],
+        aadhaarNumber: '',
+        mediumId: 'med1',
+        standardId: 'std1',
+        profilePicture: '',
+      },
+    });
+    fixture.detectChanges();
+
+    expect(
+      element().querySelector<HTMLInputElement>('[data-student-subject="stu1:sub2"]')?.checked,
+    ).toBe(true);
   });
 });

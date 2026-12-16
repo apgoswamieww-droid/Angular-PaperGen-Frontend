@@ -69,9 +69,11 @@ describe('Shell', () => {
   it('renders the header, sidebar navigation and footer', () => {
     expect(element().querySelector('.topbar')).toBeTruthy();
     expect(element().querySelector('.footer')).toBeTruthy();
-    expect(element().querySelectorAll('.nav-item').length).toBe(7);
+    expect(element().querySelectorAll('.nav-item').length).toBe(9);
     expect(element().textContent).toContain('Paper Generator');
     expect(element().textContent).toContain('Question Bank');
+    expect(element().textContent).toContain('AI Generator');
+    expect(element().textContent).toContain('Textbooks & PDFs');
     expect(element().textContent).toContain('Reports');
     expect(element().textContent).toContain('Masters');
   });
@@ -244,7 +246,7 @@ describe('Shell', () => {
 
     expect(element().querySelector('.nav-item[href="/users"]')).toBeNull();
     expect(element().querySelector('.nav-item[href="/roles"]')).toBeNull();
-    expect(element().querySelectorAll('.nav-item').length).toBe(7);
+    expect(element().querySelectorAll('.nav-item').length).toBe(9);
 
     auth.restore().subscribe();
     httpMock.expectOne('/api/auth/refresh').flush({
@@ -265,7 +267,7 @@ describe('Shell', () => {
 
     expect(usersHead?.textContent).toContain('Users');
     expect(rolesLink?.textContent).toContain('Roles');
-    expect(element().querySelectorAll('.nav-item').length).toBe(9);
+    expect(element().querySelectorAll('.nav-item').length).toBe(11);
   });
 
   it('opens the Users submenu with the role pages', () => {
@@ -338,7 +340,15 @@ describe('Shell', () => {
   });
 
   it('signs out from the profile menu', () => {
-    const navigateSpy = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+    const auth = TestBed.inject(AuthService);
+    const httpMock = TestBed.inject(HttpTestingController);
+    let authenticatedDuringNavigate = auth.isAuthenticated();
+    const navigateSpy = vi.spyOn(router, 'navigateByUrl').mockImplementation(() => {
+      authenticatedDuringNavigate = auth.isAuthenticated();
+      return Promise.resolve(true);
+    });
+
+    expect(auth.isAuthenticated()).toBe(true);
 
     element().querySelector<HTMLButtonElement>('.user-chip')?.click();
     fixture.detectChanges();
@@ -346,7 +356,34 @@ describe('Shell', () => {
     element().querySelector<HTMLButtonElement>('.user-menu__item--danger')?.click();
     fixture.detectChanges();
 
+    expect(authenticatedDuringNavigate).toBe(false);
     expect(navigateSpy).toHaveBeenCalledWith('/login');
     expect(element().querySelector('.user-menu')).toBeNull();
+    httpMock.expectOne('/api/auth/logout').flush(null);
+  });
+
+  it('applies school white-label brand color, name and logo from the session', () => {
+    const auth = TestBed.inject(AuthService);
+    const httpMock = TestBed.inject(HttpTestingController);
+
+    auth.login({ email: USER.email, password: 'secret-pass-1', remember: false }).subscribe();
+    httpMock.expectOne('/api/auth/login').flush({
+      accessToken: 'token-brand',
+      user: {
+        ...USER,
+        tenantName: 'Greenwood High',
+        brandColor: '#047857',
+        tenantLogo: 'data:image/png;base64,iVBORw0KGgo=',
+      },
+    });
+    fixture.detectChanges();
+
+    expect(document.documentElement.style.getPropertyValue('--pg-primary')).toBe('#047857');
+    expect(element().querySelector('.topbar__brand-name')?.textContent?.trim()).toBe(
+      'Greenwood High',
+    );
+    expect(element().querySelector<HTMLImageElement>('.topbar__brand-logo')?.src).toContain(
+      'data:image/png;base64,iVBORw0KGgo=',
+    );
   });
 });

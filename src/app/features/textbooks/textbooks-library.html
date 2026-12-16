@@ -1,0 +1,580 @@
+<section class="page">
+  <header class="page__head">
+    <div>
+      <h1>{{ isAdmin ? 'Platform & School Textbooks (RAG)' : 'Textbooks & Study Materials' }}</h1>
+      <p>
+        {{
+          isAdmin
+            ? 'Upload global NCERT/GSEB textbooks and browse or download custom PDFs uploaded by any school.'
+            : 'Browse board textbooks and school custom PDFs indexed with Hybrid RAG for instant question generation.'
+        }}
+      </p>
+    </div>
+
+    <div class="head-actions">
+      @if (canManageStorage() || isAdmin) {
+        <button
+          type="button"
+          class="btn-ghost"
+          data-testid="toggle-storage-btn"
+          (click)="toggleStoragePanel()"
+        >
+          <app-icon name="server" />
+          <span>{{ isAdmin ? 'School S3 Storage (BYOS)' : 'Free Cloud Storage (B2 / R2)' }}</span>
+        </button>
+      }
+      @if (canUpload()) {
+        <button
+          type="button"
+          class="btn-primary"
+          data-testid="toggle-upload-btn"
+          (click)="toggleUpload()"
+        >
+          <app-icon name="upload" />
+          <span>{{ isAdmin ? 'Upload Global Textbook' : 'Upload School PDF' }}</span>
+        </button>
+      }
+    </div>
+  </header>
+
+  @if (storageOpen()) {
+    <section class="card panel" data-testid="storage-settings-panel">
+      <div class="panel__head">
+        <div>
+          <h2>School-wise Free Cloud Storage (Backblaze B2 / Cloudflare R2)</h2>
+          <p>
+            Store each school&rsquo;s PDFs in its own free 10 GB bucket (Backblaze B2 needs no
+            credit card) while Super Admin retains full read access.
+          </p>
+        </div>
+        <button type="button" class="btn-ghost btn-sm" (click)="toggleStoragePanel()">
+          <app-icon name="x" />
+          Close
+        </button>
+      </div>
+
+      @if (isAdmin && schools().length > 0) {
+        <label class="field school-picker">
+          <span class="field__label">Target School</span>
+          <select
+            [value]="selectedAdminStorageSchoolId()"
+            (change)="onAdminStorageSchoolChange($any($event.target).value)"
+          >
+            @for (school of schools(); track school.id) {
+              <option [value]="school.id">{{ school.name }}</option>
+            }
+          </select>
+        </label>
+      }
+
+      @if (storageLoading()) {
+        <p class="empty-note">Loading storage settings&hellip;</p>
+      } @else {
+        <form [formGroup]="storageForm" (ngSubmit)="saveStorageSettings()" class="storage-form">
+          <div class="storage-presets">
+            <button
+              type="button"
+              class="btn-ghost btn-sm"
+              (click)="applyStoragePreset('backblaze_b2')"
+            >
+              Preset: Backblaze B2 (10 GB Free, No Card)
+            </button>
+            <button
+              type="button"
+              class="btn-ghost btn-sm"
+              (click)="applyStoragePreset('cloudflare_r2')"
+            >
+              Preset: Cloudflare R2 (10 GB Free, 0 Egress)
+            </button>
+          </div>
+
+          <div class="grid-3">
+            <label class="field">
+              <span class="field__label">Storage Mode</span>
+              <select formControlName="provider" data-testid="storage-mode-select">
+                <option value="platform_default">Platform Default Storage</option>
+                <option value="s3_custom">School Custom S3 (BYOS)</option>
+              </select>
+            </label>
+
+            <label class="field">
+              <span class="field__label">Provider</span>
+              <select formControlName="s3ProviderLabel">
+                <option value="backblaze_b2">Backblaze B2</option>
+                <option value="cloudflare_r2">Cloudflare R2</option>
+                <option value="s3_other">Other S3 Compatible</option>
+              </select>
+            </label>
+
+            <label class="field">
+              <span class="field__label">Region</span>
+              <input type="text" formControlName="region" placeholder="auto or us-west-004" />
+            </label>
+          </div>
+
+          @if (storageForm.controls.provider.value === 's3_custom') {
+            <div class="grid-2">
+              <label class="field">
+                <span class="field__label">S3 Endpoint URL</span>
+                <input
+                  type="url"
+                  formControlName="endpoint"
+                  placeholder="https://s3.us-west-004.backblazeb2.com"
+                />
+              </label>
+
+              <label class="field">
+                <span class="field__label">Bucket Name</span>
+                <input type="text" formControlName="bucket" placeholder="school-pdfs-bucket" />
+              </label>
+
+              <label class="field">
+                <span class="field__label">Access Key ID</span>
+                <input
+                  type="text"
+                  formControlName="accessKeyId"
+                  [placeholder]="storageSettings()?.accessKeyIdMasked || 'Key ID'"
+                />
+              </label>
+
+              <label class="field">
+                <span class="field__label">Secret Access Key (Encrypted with AES-256-GCM)</span>
+                <input
+                  type="password"
+                  formControlName="secretAccessKey"
+                  [placeholder]="
+                    storageSettings()?.hasSecretKey
+                      ? 'Stored securely (leave blank to keep)'
+                      : 'Secret Key'
+                  "
+                />
+              </label>
+            </div>
+            @if (storageForm.controls.s3ProviderLabel.value === 'backblaze_b2') {
+              <p class="empty-note">
+                Backblaze B2 Tip: Do <strong>not</strong> use the Master Application Key. Go to
+                <strong>App Keys &rarr; Add a New Application Key</strong> (Read and Write access)
+                and enter its <code>keyID</code> and <code>applicationKey</code> with full
+                <code>https://</code> endpoint URL.
+              </p>
+            }
+          }
+
+          @if (storageTestMessage(); as msg) {
+            <p [class]="msg.ok ? 'alert-ok' : 'action-error'">{{ msg.text }}</p>
+          }
+
+          <div class="panel__actions">
+            @if (storageForm.controls.provider.value === 's3_custom') {
+              <button
+                type="button"
+                class="btn-ghost"
+                [disabled]="storageTesting()"
+                (click)="testStorageConnection()"
+              >
+                {{ storageTesting() ? 'Testing…' : 'Test Connection' }}
+              </button>
+            }
+            <button type="submit" class="btn-primary" [disabled]="storageSaving()">
+              {{ storageSaving() ? 'Saving…' : 'Save Storage Profile' }}
+            </button>
+          </div>
+        </form>
+      }
+    </section>
+  }
+
+  @if (uploadOpen() && canUpload()) {
+    <section class="card panel" data-testid="textbook-upload-panel">
+      <div class="panel__head">
+        <div>
+          <h2>{{ isAdmin ? 'Upload Global Textbook PDF' : 'Upload School Study Material PDF' }}</h2>
+          <p>
+            Supports both clean Unicode English/Gujarati PDFs and scanned pages (automatic per-page
+            Tesseract OCR fallback).
+          </p>
+        </div>
+        <button type="button" class="btn-ghost btn-sm" (click)="toggleUpload()">
+          <app-icon name="x" />
+          Cancel
+        </button>
+      </div>
+
+      <form [formGroup]="uploadForm" (ngSubmit)="submitUpload()" class="upload-form">
+        <div class="grid-3">
+          <label class="field">
+            <span class="field__label">Book / Material Title</span>
+            <input
+              type="text"
+              formControlName="title"
+              data-testid="upload-title"
+              placeholder="e.g. NCERT Class 11 Physics Part 1"
+            />
+          </label>
+
+          <label class="field">
+            <span class="field__label">Subject Name</span>
+            <input
+              type="text"
+              formControlName="subjectName"
+              data-testid="upload-subject"
+              placeholder="e.g. Physics / ભૌતિક વિજ્ઞાન"
+            />
+          </label>
+
+          <label class="field">
+            <span class="field__label">Standard (1 to 12)</span>
+            <select formControlName="standardOrder" data-testid="upload-standard">
+              @for (std of standardsList; track std) {
+                <option [value]="std">Standard {{ std }}</option>
+              }
+            </select>
+          </label>
+        </div>
+
+        <div class="grid-4">
+          <label class="field">
+            <span class="field__label">Board</span>
+            <select formControlName="board" data-testid="upload-board">
+              <option value="ncert">NCERT</option>
+              <option value="gseb">GSEB</option>
+              <option value="cbse">CBSE</option>
+              <option value="icse">ICSE</option>
+              <option value="state">State Board</option>
+              <option value="other">Other</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span class="field__label">Language</span>
+            <select formControlName="language" data-testid="upload-language">
+              <option value="en">English</option>
+              <option value="gu">Gujarati</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span class="field__label">Material Type</span>
+            <select formControlName="materialType">
+              <option value="textbook">Textbook</option>
+              <option value="reference">Reference Guide</option>
+              <option value="notes">Notes / Booklet</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span class="field__label">Edition Year (Optional)</span>
+            <input type="text" formControlName="editionYear" placeholder="2026" />
+          </label>
+        </div>
+
+        <label class="file-drop">
+          <app-icon name="upload" />
+          <span>
+            {{ selectedFile() ? selectedFile()!.name : 'Select PDF file (up to 300 MB)' }}
+          </span>
+          <input
+            type="file"
+            accept="application/pdf,.pdf"
+            data-testid="upload-pdf-input"
+            hidden
+            (change)="onFilePicked($event)"
+          />
+        </label>
+
+        @if (uploadError(); as err) {
+          <p class="action-error">{{ err }}</p>
+        }
+
+        <div class="panel__actions">
+          <button
+            type="submit"
+            class="btn-primary"
+            data-testid="submit-upload-btn"
+            [disabled]="uploading()"
+          >
+            {{ uploading() ? 'Uploading & Indexing…' : 'Upload & Start RAG Indexing' }}
+          </button>
+        </div>
+      </form>
+    </section>
+  }
+
+  @if (editingChaptersBook(); as book) {
+    <section class="card panel" data-testid="chapter-map-editor">
+      <div class="panel__head">
+        <div>
+          <h2>Chapter Page Mapping — {{ book.title }}</h2>
+          <p>
+            Total pages: {{ book.totalPages }}. Map chapters to exact PDF page ranges for targeted
+            question generation.
+          </p>
+        </div>
+        <button type="button" class="btn-ghost btn-sm" (click)="editingChaptersBook.set(null)">
+          Close
+        </button>
+      </div>
+
+      <div class="chapter-rows">
+        @for (row of chapterDraftRows(); track $index; let idx = $index) {
+          <div class="chapter-row">
+            <input
+              type="number"
+              min="1"
+              [value]="row.chapterOrder"
+              (input)="updateChapterRow(idx, 'chapterOrder', $any($event.target).value)"
+              placeholder="Ch #"
+            />
+            <input
+              type="text"
+              [value]="row.title"
+              (input)="updateChapterRow(idx, 'title', $any($event.target).value)"
+              placeholder="Chapter title"
+            />
+            <input
+              type="number"
+              min="1"
+              [value]="row.startPage"
+              (input)="updateChapterRow(idx, 'startPage', $any($event.target).value)"
+              placeholder="Start"
+            />
+            <input
+              type="number"
+              min="1"
+              [value]="row.endPage"
+              (input)="updateChapterRow(idx, 'endPage', $any($event.target).value)"
+              placeholder="End"
+            />
+            <button
+              type="button"
+              class="pg-icon-btn pg-icon-btn--delete"
+              aria-label="Remove row"
+              (click)="removeChapterRow(idx)"
+            >
+              <app-icon name="x" />
+            </button>
+          </div>
+        }
+      </div>
+
+      <div class="panel__actions">
+        <button type="button" class="btn-ghost btn-sm" (click)="addChapterRow()">
+          <app-icon name="plus" />
+          Add Chapter
+        </button>
+        <button
+          type="button"
+          class="btn-primary btn-sm"
+          [disabled]="savingChapters()"
+          (click)="saveChapterMap()"
+        >
+          {{ savingChapters() ? 'Saving…' : 'Save Chapter Ranges' }}
+        </button>
+      </div>
+    </section>
+  }
+
+  <section class="card list-card">
+    <div class="filter-bar">
+      <input
+        type="search"
+        placeholder="Search title, subject or PDF filename…"
+        [value]="searchFilter()"
+        (input)="searchFilter.set($any($event.target).value); loadBooks()"
+      />
+      <select
+        [value]="scopeFilter()"
+        (change)="scopeFilter.set($any($event.target).value); loadBooks()"
+      >
+        <option value="">All Scopes (Platform + School)</option>
+        <option value="platform">Platform Textbooks</option>
+        <option value="school">School Custom Files</option>
+      </select>
+      @if (isAdmin && schools().length > 0) {
+        <select
+          [value]="tenantFilter()"
+          (change)="tenantFilter.set($any($event.target).value); loadBooks()"
+        >
+          <option value="">All Schools</option>
+          @for (school of schools(); track school.id) {
+            <option [value]="school.id">{{ school.name }}</option>
+          }
+        </select>
+      }
+      <select
+        [value]="standardFilter() ?? ''"
+        (change)="
+          standardFilter.set($any($event.target).value ? +$any($event.target).value : null);
+          loadBooks()
+        "
+      >
+        <option value="">All Standards</option>
+        @for (std of standardsList; track std) {
+          <option [value]="std">Std {{ std }}</option>
+        }
+      </select>
+      <select
+        [value]="languageFilter()"
+        (change)="languageFilter.set($any($event.target).value); loadBooks()"
+      >
+        <option value="">All Languages</option>
+        <option value="en">English</option>
+        <option value="gu">Gujarati</option>
+      </select>
+    </div>
+
+    @if (loading()) {
+      <div class="state" role="status">
+        <span class="spinner" aria-hidden="true"></span>
+        <p>Loading textbooks and school materials&hellip;</p>
+      </div>
+    } @else if (loadError(); as err) {
+      <p class="action-error">{{ err }}</p>
+    } @else if (books().length === 0) {
+      <div class="state">
+        <app-icon name="book-open" class="empty-icon" />
+        <p>No textbooks or PDFs found matching these filters.</p>
+      </div>
+    } @else {
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Book / File</th>
+              <th>Syllabus</th>
+              <th>Ownership &amp; Storage</th>
+              <th>RAG Index</th>
+              <th>Status</th>
+              <th class="col-actions">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (book of books(); track book.id) {
+              <tr [attr.data-book-id]="book.id">
+                <td>
+                  <div class="book-title">{{ book.title }}</div>
+                  <div class="book-meta">
+                    {{ book.fileName }} · {{ sizeLabel(book.fileSizeBytes) }} ·
+                    {{ book.board.toUpperCase() }}
+                  </div>
+                </td>
+                <td>
+                  <div class="book-title">
+                    Std {{ book.standardOrder }} · {{ book.subjectName }}
+                  </div>
+                  <div class="book-meta">
+                    {{ book.language === 'gu' ? 'Gujarati' : 'English' }} ·
+                    {{ book.chaptersMap.length }} mapped chapters
+                  </div>
+                </td>
+                <td>
+                  <span
+                    [class]="book.scope === 'platform' ? 'pill pill--neutral' : 'pill pill--school'"
+                  >
+                    {{
+                      book.scope === 'platform'
+                        ? 'Global Platform'
+                        : book.tenantName || 'School Custom'
+                    }}
+                  </span>
+                  <div class="book-meta">
+                    {{ book.storageDriver === 's3' ? 'S3: ' + book.storageBucket : 'Local Disk' }}
+                  </div>
+                </td>
+                <td>
+                  <div class="book-title">{{ book.chunkCount }} chunks</div>
+                  <div class="book-meta">
+                    {{ book.totalPages }} pages
+                    @if (book.ocrPagesCount > 0) {
+                      · OCR: {{ book.ocrPagesCount }}p
+                    }
+                  </div>
+                </td>
+                <td>
+                  <span [class]="'pill pill--status-' + book.ingestionStatus">
+                    {{ statusLabel(book) }}
+                  </span>
+                  @if (book.errorMessage) {
+                    <div class="book-meta error-note">{{ book.errorMessage }}</div>
+                  }
+                </td>
+                <td class="col-actions">
+                  <div class="pg-action-group">
+                    <button
+                      type="button"
+                      class="pg-icon-btn pg-icon-btn--view"
+                      aria-label="Open PDF"
+                      pgTooltip="View / Download PDF"
+                      [disabled]="busyBookId() === book.id"
+                      (click)="openPdf(book)"
+                    >
+                      <app-icon name="eye" />
+                    </button>
+
+                    @if (canGenerateAi() && book.ingestionStatus === 'ready') {
+                      <a
+                        class="pg-icon-btn pg-icon-btn--activate"
+                        [routerLink]="['/ai-generator']"
+                        [queryParams]="{ textbookId: book.id }"
+                        aria-label="Generate AI Questions"
+                        pgTooltip="Generate Questions from PDF (RAG)"
+                      >
+                        <app-icon name="sparkles" />
+                      </a>
+                    }
+
+                    @if (canModifyBook(book)) {
+                      <button
+                        type="button"
+                        class="pg-icon-btn pg-icon-btn--edit"
+                        aria-label="Edit chapters"
+                        pgTooltip="Map chapters & page ranges"
+                        (click)="openChapterMap(book)"
+                      >
+                        <app-icon name="layers" />
+                      </button>
+                      <button
+                        type="button"
+                        class="pg-icon-btn pg-icon-btn--restore"
+                        aria-label="Reprocess PDF"
+                        pgTooltip="Re-extract & Re-index"
+                        [disabled]="busyBookId() === book.id"
+                        (click)="reprocess(book)"
+                      >
+                        <app-icon name="rotate-cw" />
+                      </button>
+
+                      @if (confirmDeleteId() === book.id) {
+                        <button
+                          type="button"
+                          class="btn-ghost btn-sm"
+                          [disabled]="busyBookId() === book.id"
+                          (click)="confirmDelete(book)"
+                        >
+                          Confirm
+                        </button>
+                        <button type="button" class="btn-ghost btn-sm" (click)="cancelDelete()">
+                          Cancel
+                        </button>
+                      } @else {
+                        <button
+                          type="button"
+                          class="pg-icon-btn pg-icon-btn--delete"
+                          aria-label="Delete PDF"
+                          pgTooltip="Delete PDF & chunks"
+                          (click)="requestDelete(book.id)"
+                        >
+                          <app-icon name="trash" />
+                        </button>
+                      }
+                    }
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </section>
+</section>

@@ -57,6 +57,23 @@ const SUBJECTS: SubjectRecord[] = [
   },
 ];
 
+const CHAPTER_TWO: ChapterRecord = {
+  id: 'ch2',
+  name: 'Polynomials',
+  subjectId: 'sub1',
+  subjectName: 'Mathematics',
+  standardId: 's1',
+  standardName: 'Standard 1',
+  mediumId: 'med1',
+  mediumName: 'English',
+  referenceType: 'ncert',
+  order: 2,
+  status: 'active',
+  createdAt: '2026-10-01T10:00:00.000Z',
+  updatedAt: '2026-10-01T10:00:00.000Z',
+  deletedAt: null,
+};
+
 const CHAPTERS: ChapterRecord[] = [
   {
     id: 'ch1',
@@ -219,9 +236,6 @@ function masterPage<T extends { status: string }>(items: T[]) {
 
 const MASTER_REQUESTS: Array<[string, object]> = [
   ['/api/mediums', masterPage(MEDIUMS)],
-  ['/api/standards', masterPage(STANDARDS)],
-  ['/api/subjects', masterPage(SUBJECTS)],
-  ['/api/chapters', masterPage(CHAPTERS)],
   ['/api/question-types', masterPage(QUESTION_TYPES)],
   ['/api/difficulty-levels', masterPage(DIFFICULTIES)],
   ['/api/bloom-levels', masterPage(BLOOMS)],
@@ -345,24 +359,100 @@ describe('Questions', () => {
     expect(element().querySelector('[data-action="edit"]')).not.toBeNull();
   });
 
-  it('filters by curriculum and loads topics for the selected chapter', () => {
+  it('cascades medium, standard, subject, all chapter pages and topic dynamically', () => {
     signIn();
     flushMasters();
     flushQuestions();
 
+    const selectOf = (testId: string): HTMLSelectElement => {
+      const node = element().querySelector<HTMLSelectElement>(`[data-testid="${testId}"]`);
+
+      if (node === null) {
+        throw new Error(`Select ${testId} not found`);
+      }
+
+      return node;
+    };
+
+    expect(selectOf('standard-filter').disabled).toBe(true);
+    expect(selectOf('subject-filter').disabled).toBe(true);
+    expect(selectOf('chapter-filter').disabled).toBe(true);
+    expect(selectOf('topic-filter').disabled).toBe(true);
+    expect(selectOf('standard-filter').options.length).toBe(1);
+    expect(selectOf('subject-filter').options.length).toBe(1);
+    expect(selectOf('chapter-filter').options.length).toBe(1);
+
     setSelect('medium-filter', 'med1');
 
+    const standardsReq = httpMock.expectOne(
+      (candidate) =>
+        candidate.url === '/api/standards' &&
+        candidate.method === 'GET' &&
+        candidate.params.get('mediumId') === 'med1',
+    );
     let request = questionsRequest();
-
     expect(request.request.params.get('mediumId')).toBe('med1');
+    standardsReq.flush(masterPage(STANDARDS));
     request.flush(PAGE);
     fixture.detectChanges();
+
+    expect(selectOf('standard-filter').disabled).toBe(false);
+    expect(selectOf('subject-filter').disabled).toBe(true);
+    expect(selectOf('chapter-filter').disabled).toBe(true);
 
     setSelect('standard-filter', 's1');
+
+    const subjectsReq = httpMock.expectOne(
+      (candidate) =>
+        candidate.url === '/api/subjects' &&
+        candidate.method === 'GET' &&
+        candidate.params.get('standardId') === 's1',
+    );
     request = questionsRequest();
     expect(request.request.params.get('standardId')).toBe('s1');
+    subjectsReq.flush(masterPage(SUBJECTS));
     request.flush(PAGE);
     fixture.detectChanges();
+
+    expect(selectOf('subject-filter').disabled).toBe(false);
+    expect(selectOf('chapter-filter').disabled).toBe(true);
+
+    setSelect('subject-filter', 'sub1');
+
+    const chaptersPage1Req = httpMock.expectOne(
+      (candidate) =>
+        candidate.url === '/api/chapters' &&
+        candidate.method === 'GET' &&
+        candidate.params.get('subjectId') === 'sub1' &&
+        candidate.params.get('page') === '1',
+    );
+    request = questionsRequest();
+    expect(request.request.params.get('subjectId')).toBe('sub1');
+    chaptersPage1Req.flush({
+      ...masterPage(CHAPTERS),
+      total: 51,
+      page: 1,
+      pageSize: 50,
+    });
+    const chaptersPage2Req = httpMock.expectOne(
+      (candidate) =>
+        candidate.url === '/api/chapters' &&
+        candidate.method === 'GET' &&
+        candidate.params.get('subjectId') === 'sub1' &&
+        candidate.params.get('page') === '2',
+    );
+    chaptersPage2Req.flush({
+      ...masterPage([CHAPTER_TWO]),
+      total: 51,
+      page: 2,
+      pageSize: 50,
+    });
+    request.flush(PAGE);
+    fixture.detectChanges();
+
+    const chapterOptions = Array.from(selectOf('chapter-filter').options).map((opt) => opt.value);
+    expect(selectOf('chapter-filter').disabled).toBe(false);
+    expect(chapterOptions).toEqual(['all', 'ch1', 'ch2']);
 
     setSelect('chapter-filter', 'ch1');
 
@@ -379,11 +469,24 @@ describe('Questions', () => {
     topicsRequest.flush(TOPICS_PAGE);
     fixture.detectChanges();
 
+    expect(selectOf('topic-filter').disabled).toBe(false);
+
     setSelect('topic-filter', 't1');
     request = questionsRequest();
     expect(request.request.params.get('topicId')).toBe('t1');
     request.flush(PAGE);
     fixture.detectChanges();
+
+    setSelect('medium-filter', 'all');
+    request = questionsRequest();
+    expect(request.request.params.get('mediumId')).toBeNull();
+    request.flush(PAGE);
+    fixture.detectChanges();
+
+    expect(selectOf('standard-filter').disabled).toBe(true);
+    expect(selectOf('subject-filter').disabled).toBe(true);
+    expect(selectOf('chapter-filter').disabled).toBe(true);
+    expect(selectOf('topic-filter').disabled).toBe(true);
   });
 
   it('deactivates a question and reloads the list', () => {
@@ -682,21 +785,27 @@ describe('Questions', () => {
     expect(actionsCell?.querySelector('[data-action="deactivate"]')).toBeNull();
     expect(actionsCell?.querySelector('[data-action="activate"]')).toBeNull();
 
-    // Status column badge acts as the toggle button
+    // Status column renders an accessible toggle switch without text label
     const statusBtn = statusCell?.querySelector<HTMLButtonElement>(
       'button[data-action="deactivate"]',
     );
-    expect(statusBtn?.textContent?.trim()).toBe('active');
+    expect(statusBtn?.getAttribute('role')).toBe('switch');
+    expect(statusBtn?.getAttribute('aria-checked')).toBe('true');
+    expect(statusBtn?.classList.contains('is-active')).toBe(true);
+    expect(statusBtn?.textContent?.trim()).toBe('');
     statusBtn?.dispatchEvent(new Event('mouseenter'));
     expect(document.body.querySelector('.pg-tooltip')?.textContent).toBe('Click to deactivate');
     statusBtn?.dispatchEvent(new Event('mouseleave'));
 
-    // Inactive second row shows clickable inactive status badge
+    // Inactive second row renders unchecked danger-state toggle switch
     const secondRow = rows()[1];
     const activateBadge = secondRow.querySelector<HTMLButtonElement>(
       'td[data-column="status"] button[data-action="activate"]',
     );
-    expect(activateBadge?.textContent?.trim()).toBe('inactive');
+    expect(activateBadge?.getAttribute('role')).toBe('switch');
+    expect(activateBadge?.getAttribute('aria-checked')).toBe('false');
+    expect(activateBadge?.classList.contains('is-inactive')).toBe(true);
+    expect(activateBadge?.textContent?.trim()).toBe('');
 
     // Hovering Edit shows floating tooltip
     editBtn?.dispatchEvent(new Event('mouseenter'));

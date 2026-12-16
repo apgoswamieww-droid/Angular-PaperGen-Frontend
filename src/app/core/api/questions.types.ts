@@ -1,6 +1,7 @@
 export type QuestionStatus = 'active' | 'inactive';
 export type QuestionLanguage = 'en' | 'gu';
 export type TranslationStatus = 'original' | 'ai_draft' | 'verified';
+export type QuestionGenerationSource = 'manual' | 'ai_generated';
 export type TranslationStateFilter = 'all' | 'single' | 'bilingual' | 'missing_en' | 'missing_gu';
 export type QuestionSortField = 'text' | 'createdAt' | 'updatedAt';
 export type QuestionSortDirection = 'asc' | 'desc';
@@ -29,6 +30,7 @@ export interface QuestionListItem {
   translationGroupId?: string | null;
   translatedFromId?: string | null;
   translationStatus?: TranslationStatus;
+  generationSource?: QuestionGenerationSource;
   linkedTranslations?: LinkedTranslationSummary[];
   chapterId: string;
   chapterName: string;
@@ -59,6 +61,7 @@ export interface QuestionRecord extends QuestionListItem {
   explanation: string;
   source: string;
   tags: string[];
+  aiBatchId?: string | null;
   createdBy: string | null;
   createdByName: string | null;
   updatedBy: string | null;
@@ -93,6 +96,7 @@ export interface QuestionsQuery {
   status?: QuestionStatus | '';
   language?: QuestionLanguage | '';
   translationState?: TranslationStateFilter | '';
+  generationSource?: QuestionGenerationSource | '';
   includeDeleted?: boolean;
   page?: number;
   pageSize?: number;

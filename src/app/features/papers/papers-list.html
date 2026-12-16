@@ -1,0 +1,257 @@
+<section class="page">
+  <header class="page__head">
+    <div>
+      <h1>My Papers</h1>
+      <p>
+        Browse generated exam papers, swap questions in Drafts, switch Sets (A–D), and print
+        Question Papers, Answer Keys, Solutions &amp; OMR Sheets.
+      </p>
+    </div>
+
+    @if (canManage()) {
+      <a class="btn-primary" routerLink="/papers/generate" data-testid="generate-paper-cta">
+        <app-icon name="file-plus" />
+        Generate Paper
+      </a>
+    }
+  </header>
+
+  @if (summary(); as s) {
+    <div class="stats">
+      <div class="stat">
+        <span class="stat__value">{{ s.total }}</span>
+        <span class="stat__label">Total Papers</span>
+      </div>
+      <div class="stat">
+        <span class="stat__value">{{ s.competitive }}</span>
+        <span class="stat__label">Competitive (JEE/NEET/GUJCET)</span>
+      </div>
+      <div class="stat">
+        <span class="stat__value">{{ s.board }}</span>
+        <span class="stat__label">Board (GSEB/CBSE/ICSE)</span>
+      </div>
+      <div class="stat">
+        <span class="stat__value">{{ s.finalized }}</span>
+        <span class="stat__label">Finalized</span>
+      </div>
+      <div class="stat">
+        <span class="stat__value">{{ s.draft }}</span>
+        <span class="stat__label">Drafts</span>
+      </div>
+    </div>
+  }
+
+  <section class="card">
+    <div class="toolbar">
+      <label class="search">
+        <app-icon name="search" />
+        <input
+          type="search"
+          data-testid="paper-search"
+          placeholder="Search paper title, code or subject…"
+          aria-label="Search papers"
+          (input)="onSearch($any($event.target).value)"
+        />
+      </label>
+
+      <select
+        class="track-select"
+        aria-label="Exam pattern track"
+        (change)="setTrack($any($event.target).value)"
+      >
+        <option value="">All Exam Tracks</option>
+        @for (track of tracks; track track) {
+          <option [value]="track">{{ trackLabels[track] }}</option>
+        }
+      </select>
+
+      <div class="filters" role="group" aria-label="Filter by exam category">
+        @for (cat of categories; track cat) {
+          <button
+            type="button"
+            class="filter-chip"
+            [class.is-active]="categoryFilter() === cat"
+            (click)="setCategory(cat)"
+          >
+            {{ cat === 'all' ? 'All Exams' : cat === 'competitive' ? 'Competitive' : 'Board' }}
+          </button>
+        }
+      </div>
+
+      <div class="filters" role="group" aria-label="Filter by status">
+        @for (st of statuses; track st) {
+          <button
+            type="button"
+            class="filter-chip"
+            [class.is-active]="statusFilter() === st"
+            (click)="setStatus(st)"
+          >
+            {{ st }}
+          </button>
+        }
+      </div>
+    </div>
+
+    @if (loadError(); as err) {
+      <p class="action-error" role="alert">
+        <app-icon name="alert-circle" />
+        {{ err }}
+      </p>
+    } @else if (loading()) {
+      <div class="loading-box">Loading generated papers…</div>
+    } @else if (items().length === 0) {
+      <div class="empty-box">
+        <app-icon name="file-text" />
+        <h3>No generated papers yet</h3>
+        <p>
+          Pick any Active Blueprint to assemble an exam-ready Question Paper, Answer Key &amp; OMR.
+        </p>
+        @if (canManage()) {
+          <a class="btn-primary" routerLink="/papers/generate">
+            <app-icon name="file-plus" />
+            Generate First Paper
+          </a>
+        }
+      </div>
+    } @else {
+      <div class="table-wrap">
+        <table class="papers-table" data-testid="papers-table">
+          <thead>
+            <tr>
+              <th>Paper Title &amp; Code</th>
+              <th>Exam &amp; Curriculum</th>
+              <th>Format &amp; Sets</th>
+              <th>Marks &amp; Qs</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (item of items(); track item.id) {
+              <tr>
+                <td>
+                  <div class="p-title">
+                    <a [routerLink]="['/papers', item.id]">{{ item.title }}</a>
+                    <span class="code-pill">{{ item.paperCode }}</span>
+                  </div>
+                  <div class="p-sub">
+                    <span
+                      class="cat-badge"
+                      [class.is-competitive]="item.examCategory === 'competitive'"
+                    >
+                      {{ trackLabels[item.examBoardOrTrack] }}
+                    </span>
+                    @if (item.languageMode === 'bilingual') {
+                      <span class="lang-pill">Bilingual (EN+GU)</span>
+                    }
+                  </div>
+                </td>
+
+                <td>
+                  <div>{{ item.examTypeName }}</div>
+                  <div class="muted">
+                    {{ item.mediumName }} &middot; {{ item.standardName }} &middot;
+                    {{ item.subjectName }}
+                  </div>
+                </td>
+
+                <td>
+                  <div>
+                    {{ item.paperLayout === 'two_column' ? '2-Column Booklet' : '1-Column Sheet' }}
+                  </div>
+                  <div class="muted">
+                    {{ item.setCount }} Set(s) &middot; {{ item.durationMinutes }}m
+                  </div>
+                </td>
+
+                <td>
+                  <div>
+                    <strong>{{ item.totalMarks }} M</strong> &middot; {{ item.totalQuestions }} Qs
+                  </div>
+                </td>
+
+                <td>
+                  <span class="status-pill" [attr.data-status]="item.status">
+                    {{ item.status }}
+                  </span>
+                </td>
+
+                <td class="actions-cell">
+                  <div class="row-actions">
+                    <a
+                      class="icon-btn"
+                      [routerLink]="['/papers', item.id]"
+                      pgTooltip="Open Print & Swap Studio"
+                      aria-label="Open Studio"
+                    >
+                      <app-icon name="eye" />
+                    </a>
+
+                    @if (canManage()) {
+                      <button
+                        type="button"
+                        class="icon-btn"
+                        [disabled]="pendingActionId() === item.id"
+                        pgTooltip="Duplicate as Fresh Draft"
+                        aria-label="Duplicate Paper"
+                        (click)="duplicatePaper(item)"
+                      >
+                        <app-icon name="layers" />
+                      </button>
+
+                      @if (confirmDeleteId() === item.id) {
+                        <button
+                          type="button"
+                          class="btn-danger-sm"
+                          [disabled]="pendingActionId() === item.id"
+                          (click)="confirmDelete(item.id)"
+                        >
+                          Confirm
+                        </button>
+                        <button type="button" class="btn-ghost-sm" (click)="cancelDelete()">
+                          Cancel
+                        </button>
+                      } @else {
+                        <button
+                          type="button"
+                          class="icon-btn is-danger"
+                          pgTooltip="Delete Paper"
+                          aria-label="Delete Paper"
+                          (click)="requestDelete(item.id)"
+                        >
+                          <app-icon name="trash" />
+                        </button>
+                      }
+                    }
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      @if (totalPages() > 1) {
+        <div class="pagination">
+          <button
+            type="button"
+            class="btn-ghost-sm"
+            [disabled]="page() <= 1"
+            (click)="goToPage(page() - 1)"
+          >
+            Previous
+          </button>
+          <span>Page {{ page() }} of {{ totalPages() }}</span>
+          <button
+            type="button"
+            class="btn-ghost-sm"
+            [disabled]="page() >= totalPages()"
+            (click)="goToPage(page() + 1)"
+          >
+            Next
+          </button>
+        </div>
+      }
+    }
+  </section>
+</section>

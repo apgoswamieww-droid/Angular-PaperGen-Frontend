@@ -673,3 +673,104 @@
     margin-left: 0;
   }
 }
+
+/* ---------- student avatars, filters & subject assignment ---------- */
+
+.page__actions .btn-ghost {
+  cursor: pointer;
+}
+
+.page__actions .btn-ghost.is-active {
+  border-color: var(--pg-primary);
+  background: var(--pg-primary-soft);
+  color: var(--pg-primary);
+}
+
+.student-filters {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  flex-wrap: wrap;
+  padding: 0.875rem 1.25rem;
+  background: #fafbfc;
+  border-bottom: 1px solid var(--pg-border);
+}
+
+.student-filters .select {
+  gap: 0.5rem;
+}
+
+.student-filters__label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--pg-ink-muted);
+}
+
+.student-filters__hint {
+  font-size: 0.85rem;
+  color: var(--pg-ink-muted);
+}
+
+.user-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.user-cell__meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.student-avatar {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 1px solid var(--pg-border);
+  background: var(--pg-primary-soft);
+  color: var(--pg-primary);
+  font-size: 0.75rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.student-avatar__img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.subjects-cell {
+  white-space: normal !important;
+  min-width: 14rem;
+}
+
+.subject-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.75rem;
+}
+
+.subject-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem 0.55rem;
+  border: 1px solid var(--pg-border);
+  border-radius: 0.5rem;
+  background: #fff;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--pg-ink);
+  cursor: pointer;
+}
+
+.subject-check input[type='checkbox'] {
+  accent-color: var(--pg-primary);
+  cursor: pointer;
+}

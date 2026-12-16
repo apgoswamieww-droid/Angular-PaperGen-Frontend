@@ -244,7 +244,9 @@ describe('Mediums', () => {
     const row = rows()[0];
     const toggle = row.querySelector<HTMLButtonElement>('[data-action="deactivate"]');
 
-    expect(toggle?.classList.contains('pill--button')).toBe(true);
+    expect(toggle?.classList.contains('pg-switch')).toBe(true);
+    expect(toggle?.getAttribute('role')).toBe('switch');
+    expect(toggle?.getAttribute('aria-checked')).toBe('true');
     expect(toggle?.getAttribute('aria-label')).toBe('Deactivate medium');
     expect(row.querySelector('.row-actions [data-action="deactivate"]')).toBeNull();
     expect(row.querySelector('.row-actions [data-action="activate"]')).toBeNull();
@@ -263,8 +265,10 @@ describe('Mediums', () => {
     flushList({ ...PAGE, items: [{ ...MEDIUMS[0], status: 'inactive' }, MEDIUMS[1]] });
 
     const nextToggle = rows()[0].querySelector<HTMLButtonElement>('[data-action="activate"]');
-    expect(rows()[0].textContent).toContain('inactive');
-    expect(nextToggle?.classList.contains('pill--button')).toBe(true);
+    expect(nextToggle?.classList.contains('pg-switch')).toBe(true);
+    expect(nextToggle?.classList.contains('is-inactive')).toBe(true);
+    expect(nextToggle?.getAttribute('role')).toBe('switch');
+    expect(nextToggle?.getAttribute('aria-checked')).toBe('false');
     expect(nextToggle?.getAttribute('aria-label')).toBe('Activate medium');
   });
 
@@ -334,7 +338,7 @@ describe('Mediums', () => {
 
     expect(rows().length).toBe(1);
     expect(rows()[0].className).toContain('is-deleted');
-    expect(rows()[0].querySelector('.pill--button')).toBeNull();
+    expect(rows()[0].querySelector('.pg-switch')).toBeNull();
 
     const restoreBtn = rows()[0].querySelector<HTMLButtonElement>('[data-action="restore"]');
     expect(restoreBtn?.classList.contains('pg-icon-btn--restore')).toBe(true);
@@ -421,7 +425,7 @@ describe('Mediums', () => {
     expect(rows()[0].querySelector('[data-action="edit"]')).toBeNull();
     expect(rows()[0].querySelector('[data-action="delete"]')).toBeNull();
     expect(rows()[0].querySelector('[data-action="deactivate"]')).toBeNull();
-    expect(rows()[0].querySelector('.pill--button')).toBeNull();
+    expect(rows()[0].querySelector('.pg-switch')).toBeNull();
     expect(rows()[0].querySelector('span.pill')?.textContent?.trim()).toBe('active');
   });
 

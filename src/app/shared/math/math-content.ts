@@ -9,7 +9,16 @@ import { renderMathHtml } from './math-text';
     `
       :host {
         display: inline;
-        font-family: 'KaTeX_Main', Cambria, 'Noto Sans Gujarati', Shruti, 'Times New Roman', serif;
+        font-family:
+          'Inter',
+          system-ui,
+          -apple-system,
+          'Segoe UI',
+          Roboto,
+          'Noto Sans Gujarati',
+          'Nirmala UI',
+          Shruti,
+          sans-serif;
         font-weight: 400;
       }
 
@@ -19,11 +28,16 @@ import { renderMathHtml } from './math-text';
 
       :host ::ng-deep .pg-gujarati {
         font-family: 'Noto Sans Gujarati', 'Nirmala UI', Shruti, sans-serif;
-        font-size: 0.92em;
+        font-size: 0.88em;
+        line-height: 1.45;
       }
 
       :host ::ng-deep .katex {
-        font-size: 1em;
+        font-size: 1.1em;
+      }
+
+      :host ::ng-deep .katex-display > .katex {
+        font-size: 1.12em;
       }
 
       :host ::ng-deep .katex-mathml {

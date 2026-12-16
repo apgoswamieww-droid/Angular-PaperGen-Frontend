@@ -15,9 +15,13 @@ import {
   catchError,
   debounceTime,
   distinctUntilChanged,
+  EMPTY,
+  expand,
   finalize,
   forkJoin,
+  type Observable,
   of,
+  reduce,
   Subject,
 } from 'rxjs';
 import type { BloomLevelRecord } from '../../core/api/bloom-levels.types';
@@ -52,6 +56,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { Icon } from '../../shared/icon/icon';
 import { MathContent } from '../../shared/math/math-content';
 import { plainMathText } from '../../shared/math/math-text';
+import { StatusSwitch } from '../../shared/status-switch/status-switch';
 import { ToastService } from '../../shared/toast/toast.service';
 import { TooltipDirective } from '../../shared/tooltip/tooltip';
 
@@ -131,7 +136,7 @@ function readVisibleColumns(): ReadonlySet<QuestionColumnKey> {
 
 @Component({
   selector: 'app-questions',
-  imports: [RouterLink, Icon, MathContent, TooltipDirective],
+  imports: [RouterLink, Icon, MathContent, StatusSwitch, TooltipDirective],
   templateUrl: './questions.html',
   styleUrl: './questions.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -152,6 +157,9 @@ export class Questions {
   private readonly toast = inject(ToastService);
 
   private readonly searchInput = new Subject<string>();
+  private standardsRequestId = 0;
+  private subjectsRequestId = 0;
+  private chaptersRequestId = 0;
   private topicsRequestId = 0;
 
   protected readonly query = signal('');
@@ -196,6 +204,9 @@ export class Questions {
   protected readonly questionTypes = signal<QuestionTypeRecord[]>([]);
   protected readonly difficultyLevels = signal<DifficultyLevelRecord[]>([]);
   protected readonly bloomLevels = signal<BloomLevelRecord[]>([]);
+  protected readonly standardsLoading = signal(false);
+  protected readonly subjectsLoading = signal(false);
+  protected readonly chaptersLoading = signal(false);
   protected readonly topicsLoading = signal(false);
   protected readonly mastersError = signal<string | null>(null);
 
@@ -242,18 +253,22 @@ export class Questions {
   protected readonly standardOptions = computed(() => {
     const mediumId = this.mediumFilter();
 
-    return this.standards().filter(
-      (standard) => mediumId === 'all' || standard.mediumId === mediumId,
-    );
+    if (mediumId === 'all') {
+      return [];
+    }
+
+    return this.standards().filter((standard) => standard.mediumId === mediumId);
   });
   protected readonly subjectOptions = computed(() => {
     const mediumId = this.mediumFilter();
     const standardId = this.standardFilter();
 
+    if (mediumId === 'all' || standardId === 'all') {
+      return [];
+    }
+
     return this.subjects().filter(
-      (subject) =>
-        (mediumId === 'all' || subject.mediumId === mediumId) &&
-        (standardId === 'all' || subject.standardId === standardId),
+      (subject) => subject.mediumId === mediumId && subject.standardId === standardId,
     );
   });
   protected readonly chapterOptions = computed(() => {
@@ -261,11 +276,15 @@ export class Questions {
     const standardId = this.standardFilter();
     const subjectId = this.subjectFilter();
 
+    if (mediumId === 'all' || standardId === 'all' || subjectId === 'all') {
+      return [];
+    }
+
     return this.chapters().filter(
       (chapter) =>
-        (mediumId === 'all' || chapter.mediumId === mediumId) &&
-        (standardId === 'all' || chapter.standardId === standardId) &&
-        (subjectId === 'all' || chapter.subjectId === subjectId),
+        chapter.mediumId === mediumId &&
+        chapter.standardId === standardId &&
+        chapter.subjectId === subjectId,
     );
   });
 
@@ -309,48 +328,42 @@ export class Questions {
     this.mastersError.set(null);
 
     forkJoin({
-      mediums: this.mediumsApi.list({
-        pageSize: MASTER_FETCH_LIMIT,
-        status: 'active',
-        sort: 'name',
-        dir: 'asc',
-      }),
-      standards: this.standardsApi.list({
-        pageSize: MASTER_FETCH_LIMIT,
-        status: 'active',
-        sort: 'order',
-        dir: 'asc',
-      }),
-      subjects: this.subjectsApi.list({
-        pageSize: MASTER_FETCH_LIMIT,
-        status: 'active',
-        sort: 'order',
-        dir: 'asc',
-      }),
-      chapters: this.chaptersApi.list({
-        pageSize: MASTER_FETCH_LIMIT,
-        status: 'active',
-        sort: 'order',
-        dir: 'asc',
-      }),
-      questionTypes: this.questionTypesApi.list({
-        pageSize: MASTER_FETCH_LIMIT,
-        status: 'active',
-        sort: 'order',
-        dir: 'asc',
-      }),
-      difficultyLevels: this.difficultyLevelsApi.list({
-        pageSize: MASTER_FETCH_LIMIT,
-        status: 'active',
-        sort: 'order',
-        dir: 'asc',
-      }),
-      bloomLevels: this.bloomLevelsApi.list({
-        pageSize: MASTER_FETCH_LIMIT,
-        status: 'active',
-        sort: 'order',
-        dir: 'asc',
-      }),
+      mediums: this.fetchAll((page) =>
+        this.mediumsApi.list({
+          page,
+          pageSize: MASTER_FETCH_LIMIT,
+          status: 'active',
+          sort: 'name',
+          dir: 'asc',
+        }),
+      ),
+      questionTypes: this.fetchAll((page) =>
+        this.questionTypesApi.list({
+          page,
+          pageSize: MASTER_FETCH_LIMIT,
+          status: 'active',
+          sort: 'order',
+          dir: 'asc',
+        }),
+      ),
+      difficultyLevels: this.fetchAll((page) =>
+        this.difficultyLevelsApi.list({
+          page,
+          pageSize: MASTER_FETCH_LIMIT,
+          status: 'active',
+          sort: 'order',
+          dir: 'asc',
+        }),
+      ),
+      bloomLevels: this.fetchAll((page) =>
+        this.bloomLevelsApi.list({
+          page,
+          pageSize: MASTER_FETCH_LIMIT,
+          status: 'active',
+          sort: 'order',
+          dir: 'asc',
+        }),
+      ),
     })
       .pipe(
         catchError(() => {
@@ -366,13 +379,10 @@ export class Questions {
           return;
         }
 
-        this.mediums.set(result.mediums.items);
-        this.standards.set(result.standards.items);
-        this.subjects.set(result.subjects.items);
-        this.chapters.set(result.chapters.items);
-        this.questionTypes.set(result.questionTypes.items);
-        this.difficultyLevels.set(result.difficultyLevels.items);
-        this.bloomLevels.set(result.bloomLevels.items);
+        this.mediums.set(result.mediums);
+        this.questionTypes.set(result.questionTypes);
+        this.difficultyLevels.set(result.difficultyLevels);
+        this.bloomLevels.set(result.bloomLevels);
       });
   }
 
@@ -434,46 +444,144 @@ export class Questions {
       });
   }
 
-  protected loadTopics(chapterId: string): void {
-    const requestId = ++this.topicsRequestId;
+  private fetchAll<T>(
+    fetchPage: (page: number) => Observable<{
+      items: T[];
+      total: number;
+      page: number;
+      pageSize: number;
+    }>,
+  ): Observable<T[]> {
+    return fetchPage(1).pipe(
+      expand((page) =>
+        page.items.length > 0 && page.page * page.pageSize < page.total
+          ? fetchPage(page.page + 1)
+          : EMPTY,
+      ),
+      reduce((all, page) => all.concat(page.items), [] as T[]),
+    );
+  }
 
-    this.topics.set([]);
+  private loadDependentList<T>(options: {
+    parentId: string;
+    nextRequestId: () => number;
+    currentRequestId: () => number;
+    target: { set(value: T[]): void };
+    loading: { set(value: boolean): void };
+    fetchPage: (page: number) => Observable<{
+      items: T[];
+      total: number;
+      page: number;
+      pageSize: number;
+    }>;
+  }): void {
+    const requestId = options.nextRequestId();
+    options.target.set([]);
 
-    if (chapterId === 'all') {
-      this.topicsLoading.set(false);
+    if (options.parentId === 'all') {
+      options.loading.set(false);
       return;
     }
 
-    this.topicsLoading.set(true);
+    options.loading.set(true);
 
-    this.topicsApi
-      .list({
-        chapterId,
-        pageSize: TOPIC_FETCH_LIMIT,
-        status: 'active',
-        sort: 'order',
-        dir: 'asc',
-      })
+    this.fetchAll(options.fetchPage)
       .pipe(
         finalize(() => {
-          if (requestId === this.topicsRequestId) {
-            this.topicsLoading.set(false);
+          if (requestId === options.currentRequestId()) {
+            options.loading.set(false);
           }
         }),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
-        next: (page) => {
-          if (requestId === this.topicsRequestId) {
-            this.topics.set(page.items);
+        next: (items) => {
+          if (requestId === options.currentRequestId()) {
+            options.target.set(items);
           }
         },
         error: () => {
-          if (requestId === this.topicsRequestId) {
-            this.topics.set([]);
+          if (requestId === options.currentRequestId()) {
+            options.target.set([]);
           }
         },
       });
+  }
+
+  protected loadStandards(mediumId: string): void {
+    this.loadDependentList({
+      parentId: mediumId,
+      nextRequestId: () => ++this.standardsRequestId,
+      currentRequestId: () => this.standardsRequestId,
+      target: this.standards,
+      loading: this.standardsLoading,
+      fetchPage: (page) =>
+        this.standardsApi.list({
+          mediumId,
+          page,
+          pageSize: MASTER_FETCH_LIMIT,
+          status: 'active',
+          sort: 'order',
+          dir: 'asc',
+        }),
+    });
+  }
+
+  protected loadSubjects(standardId: string): void {
+    this.loadDependentList({
+      parentId: standardId,
+      nextRequestId: () => ++this.subjectsRequestId,
+      currentRequestId: () => this.subjectsRequestId,
+      target: this.subjects,
+      loading: this.subjectsLoading,
+      fetchPage: (page) =>
+        this.subjectsApi.list({
+          standardId,
+          page,
+          pageSize: MASTER_FETCH_LIMIT,
+          status: 'active',
+          sort: 'order',
+          dir: 'asc',
+        }),
+    });
+  }
+
+  protected loadChapters(subjectId: string): void {
+    this.loadDependentList({
+      parentId: subjectId,
+      nextRequestId: () => ++this.chaptersRequestId,
+      currentRequestId: () => this.chaptersRequestId,
+      target: this.chapters,
+      loading: this.chaptersLoading,
+      fetchPage: (page) =>
+        this.chaptersApi.list({
+          subjectId,
+          page,
+          pageSize: MASTER_FETCH_LIMIT,
+          status: 'active',
+          sort: 'order',
+          dir: 'asc',
+        }),
+    });
+  }
+
+  protected loadTopics(chapterId: string): void {
+    this.loadDependentList({
+      parentId: chapterId,
+      nextRequestId: () => ++this.topicsRequestId,
+      currentRequestId: () => this.topicsRequestId,
+      target: this.topics,
+      loading: this.topicsLoading,
+      fetchPage: (page) =>
+        this.topicsApi.list({
+          chapterId,
+          page,
+          pageSize: TOPIC_FETCH_LIMIT,
+          status: 'active',
+          sort: 'order',
+          dir: 'asc',
+        }),
+    });
   }
 
   protected onSearch(value: string): void {
@@ -486,6 +594,9 @@ export class Questions {
     this.subjectFilter.set('all');
     this.chapterFilter.set('all');
     this.topicFilter.set('all');
+    this.loadStandards(value);
+    this.loadSubjects('all');
+    this.loadChapters('all');
     this.loadTopics('all');
     this.page.set(1);
     this.load();
@@ -496,6 +607,8 @@ export class Questions {
     this.subjectFilter.set('all');
     this.chapterFilter.set('all');
     this.topicFilter.set('all');
+    this.loadSubjects(value);
+    this.loadChapters('all');
     this.loadTopics('all');
     this.page.set(1);
     this.load();
@@ -505,6 +618,7 @@ export class Questions {
     this.subjectFilter.set(value);
     this.chapterFilter.set('all');
     this.topicFilter.set('all');
+    this.loadChapters(value);
     this.loadTopics('all');
     this.page.set(1);
     this.load();
@@ -580,7 +694,10 @@ export class Questions {
     this.languageFilter.set('all');
     this.translationStateFilter.set('all');
     this.includeDeleted.set(false);
-    this.topics.set([]);
+    this.loadStandards('all');
+    this.loadSubjects('all');
+    this.loadChapters('all');
+    this.loadTopics('all');
     this.page.set(1);
     this.load();
   }

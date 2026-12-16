@@ -2,6 +2,8 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
+  effect,
   ElementRef,
   HostListener,
   inject,
@@ -14,6 +16,7 @@ import { filter } from 'rxjs';
 import { AuthService } from '../core/auth/auth.service';
 import type { Permission } from '../core/auth/permissions';
 import { initialsFor, roleLabel as toRoleLabel } from '../core/auth/session.utils';
+import { applyBrandTheme, clearBrandTheme } from '../core/theme/brand-theme';
 import { Icon, type IconName } from '../shared/icon/icon';
 
 interface NavChild {
@@ -83,6 +86,10 @@ export class Shell {
   private readonly userMenuRef = viewChild<ElementRef<HTMLElement>>('userMenu');
 
   protected readonly displayName = computed(() => this.user()?.name ?? 'Admin');
+  protected readonly brandName = computed(
+    () => this.user()?.tenantName?.trim() || 'Paper Generator',
+  );
+  protected readonly brandLogo = computed(() => this.user()?.tenantLogo?.trim() || '');
   protected readonly initials = computed(() => initialsFor(this.user()?.name, 'AD'));
   protected readonly roleLabel = computed(() => toRoleLabel(this.user()?.role, 'Administrator'));
 
@@ -122,6 +129,12 @@ export class Shell {
           ...(can('questions.view')
             ? [{ label: 'Question Bank', path: '/questions', icon: 'help-circle' as const }]
             : []),
+          ...(can('questions.manage')
+            ? [{ label: 'AI Generator', path: '/ai-generator', icon: 'sparkles' as const }]
+            : []),
+          ...(can('masters.view')
+            ? [{ label: 'Textbooks & PDFs', path: '/textbooks', icon: 'book-open' as const }]
+            : []),
           ...(can('blueprints.view')
             ? [{ label: 'Blueprints', path: '/blueprints', icon: 'layers' as const }]
             : []),
@@ -146,7 +159,10 @@ export class Shell {
                 label: 'Reports',
                 path: '/reports',
                 icon: 'chart' as const,
-                children: [{ label: 'Class & Student', path: '/reports/class-students' }],
+                children: [
+                  { label: 'Class & Student', path: '/reports/class-students' },
+                  { label: 'Question Bank', path: '/reports/question-bank' },
+                ],
               },
             ]
           : [],
@@ -180,6 +196,16 @@ export class Shell {
   });
 
   constructor() {
+    const destroyRef = inject(DestroyRef);
+
+    effect(() => {
+      applyBrandTheme(this.user()?.brandColor);
+    });
+
+    destroyRef.onDestroy(() => {
+      clearBrandTheme();
+    });
+
     this.router.events
       .pipe(
         filter((event): event is NavigationEnd => event instanceof NavigationEnd),

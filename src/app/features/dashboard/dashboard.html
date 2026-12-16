@@ -11,7 +11,7 @@
   </header>
 
   <div class="stats">
-    @for (stat of stats; track stat.label) {
+    @for (stat of stats(); track stat.label) {
       <article class="stat-card">
         <span class="stat-card__icon"><app-icon [name]="stat.icon" /></span>
         <p class="stat-card__label">{{ stat.label }}</p>
@@ -20,6 +20,16 @@
       </article>
     }
   </div>
+
+  @if (dataError(); as message) {
+    <p class="alert" role="alert" data-testid="data-error">
+      <app-icon name="alert-circle" />
+      {{ message }}
+      <button type="button" class="btn-ghost" data-testid="retry-data" (click)="load()">
+        Try again
+      </button>
+    </p>
+  }
 
   <div class="columns">
     <section class="card">
@@ -30,32 +40,47 @@
           <app-icon name="arrow-right" />
         </a>
       </header>
-      <div class="table-wrap">
-        <table class="papers-table">
-          <thead>
-            <tr>
-              <th>Paper</th>
-              <th>Class</th>
-              <th>Status</th>
-              <th>Date</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (paper of recentPapers; track paper.name) {
+      @if (dataLoading()) {
+        <div class="state" role="status">
+          <span class="spinner" aria-hidden="true"></span>
+          <p>Loading papers&hellip;</p>
+        </div>
+      } @else if (recentPapers().length === 0) {
+        <div class="state" role="status" data-testid="recent-papers-empty">
+          <p>No papers generated yet.</p>
+        </div>
+      } @else {
+        <div class="table-wrap">
+          <table class="papers-table">
+            <thead>
               <tr>
-                <td>
-                  <span class="paper-cell">{{ paper.name }}</span>
-                </td>
-                <td>{{ paper.className }}</td>
-                <td>
-                  <span [class]="'pill pill--' + paper.status">{{ paper.status }}</span>
-                </td>
-                <td>{{ paper.date }}</td>
+                <th>Paper</th>
+                <th>Class</th>
+                <th>Status</th>
+                <th>Date</th>
               </tr>
-            }
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              @for (paper of recentPapers(); track paper.id) {
+                <tr>
+                  <td>
+                    <a class="paper-link" [routerLink]="['/papers', paper.id]">
+                      {{ paper.title }}
+                    </a>
+                  </td>
+                  <td>{{ paper.standardName }} · {{ paper.subjectName }}</td>
+                  <td>
+                    <span [class]="'pill pill--' + paper.status">{{
+                      statusLabel(paper.status)
+                    }}</span>
+                  </td>
+                  <td>{{ dateLabel(paper.createdAt) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
     </section>
 
     <div class="columns__side">

@@ -1,0 +1,388 @@
+<section class="page">
+  <header class="page__head">
+    <div>
+      <h1>Paper Blueprints</h1>
+      <p>
+        Design section-wise blueprints for Competitive Exams (JEE Main, JEE Advanced, NEET, GUJCET)
+        and Boards (GSEB, CBSE, ICSE, NCERT).
+      </p>
+    </div>
+
+    @if (canManage()) {
+      <a class="btn-primary" routerLink="/blueprints/new" data-testid="add-blueprint">
+        <app-icon name="plus" />
+        Create Blueprint
+      </a>
+    }
+  </header>
+
+  @if (summary(); as s) {
+    <div class="stats">
+      <div class="stat">
+        <span class="stat__value">{{ s.total }}</span>
+        <span class="stat__label">Total Blueprints</span>
+      </div>
+      <div class="stat">
+        <span class="stat__value">{{ s.competitive }}</span>
+        <span class="stat__label">Competitive (JEE/NEET/GUJCET)</span>
+      </div>
+      <div class="stat">
+        <span class="stat__value">{{ s.board }}</span>
+        <span class="stat__label">Board (GSEB/CBSE/ICSE)</span>
+      </div>
+      <div class="stat">
+        <span class="stat__value">{{ s.active }}</span>
+        <span class="stat__label">Active</span>
+      </div>
+      <div class="stat">
+        <span class="stat__value">{{ s.draft }}</span>
+        <span class="stat__label">Drafts</span>
+      </div>
+    </div>
+  }
+
+  <section class="card">
+    <div class="toolbar">
+      <label class="search">
+        <app-icon name="search" />
+        <input
+          type="search"
+          data-testid="blueprint-search"
+          placeholder="Search blueprint name or code…"
+          aria-label="Search blueprints"
+          (input)="onSearch($any($event.target).value)"
+        />
+      </label>
+
+      <div class="filters" role="group" aria-label="Filter by exam category">
+        @for (cat of categories; track cat) {
+          <button
+            type="button"
+            class="filter-chip"
+            [class.is-active]="categoryFilter() === cat"
+            (click)="setCategory(cat)"
+          >
+            {{ cat === 'all' ? 'All Exams' : cat === 'competitive' ? 'Competitive' : 'Board' }}
+          </button>
+        }
+      </div>
+
+      <div class="filters" role="group" aria-label="Filter by status">
+        @for (st of statuses; track st) {
+          <button
+            type="button"
+            class="filter-chip"
+            [class.is-active]="statusFilter() === st"
+            (click)="setStatus(st)"
+          >
+            {{ st }}
+          </button>
+        }
+      </div>
+    </div>
+
+    <div class="select-row">
+      <select aria-label="Exam pattern track" (change)="setTrack($any($event.target).value)">
+        <option value="">All Exam Tracks</option>
+        @for (track of tracks; track track) {
+          <option [value]="track">{{ trackLabel(track) }}</option>
+        }
+      </select>
+
+      <select aria-label="Medium" (change)="setMedium($any($event.target).value)">
+        <option value="">All Mediums</option>
+        @for (m of mediums(); track m.id) {
+          <option [value]="m.id">{{ m.name }}</option>
+        }
+      </select>
+
+      <select
+        aria-label="Standard"
+        [value]="standardFilter()"
+        (change)="setStandard($any($event.target).value)"
+      >
+        <option value="">All Standards</option>
+        @for (std of standardOptions(); track std.id) {
+          <option [value]="std.id">{{ std.name }}</option>
+        }
+      </select>
+
+      <select
+        aria-label="Subject"
+        [value]="subjectFilter()"
+        (change)="setSubject($any($event.target).value)"
+      >
+        <option value="">All Subjects</option>
+        @for (sub of subjectOptions(); track sub.id) {
+          <option [value]="sub.id">{{ sub.name }}</option>
+        }
+      </select>
+    </div>
+
+    @if (loadError(); as err) {
+      <p class="action-error" role="alert">
+        <app-icon name="alert-circle" />
+        {{ err }}
+      </p>
+    } @else if (loading()) {
+      <div class="loading-box">Loading blueprints…</div>
+    } @else if (items().length === 0) {
+      <div class="empty-box">
+        <app-icon name="layers" />
+        <h3>No blueprints found</h3>
+        <p>
+          Create a Competitive (JEE Main / JEE Advanced / NEET / GUJCET) or Board (GSEB / CBSE /
+          ICSE / NCERT) blueprint to start generating balanced papers.
+        </p>
+        @if (canManage()) {
+          <a class="btn-primary" routerLink="/blueprints/new">
+            <app-icon name="plus" />
+            Create First Blueprint
+          </a>
+        }
+      </div>
+    } @else {
+      <div class="table-wrap">
+        <table class="bp-table" data-testid="blueprints-table">
+          <thead>
+            <tr>
+              <th>Blueprint</th>
+              <th>Exam &amp; Curriculum</th>
+              <th>Marking &amp; Slots</th>
+              <th>Marks Balance</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (item of items(); track item.id) {
+              <tr>
+                <td>
+                  <div class="bp-title">
+                    <a [routerLink]="['/blueprints', item.id]">{{ item.name }}</a>
+                    @if (item.code) {
+                      <span class="code-pill">{{ item.code }}</span>
+                    }
+                  </div>
+                  <div class="bp-sub">
+                    <span
+                      class="cat-badge"
+                      [class.is-competitive]="item.examCategory === 'competitive'"
+                    >
+                      {{ trackLabel(item.examBoardOrTrack) }}
+                    </span>
+                    @if (item.languageMode === 'bilingual') {
+                      <span class="lang-pill">Bilingual (EN + GU)</span>
+                    }
+                    @if (item.multiSubject) {
+                      <span class="multi-pill">Multi-Subject</span>
+                    }
+                  </div>
+                </td>
+
+                <td>
+                  <div>{{ item.examTypeName }}</div>
+                  <div class="muted">
+                    {{ item.mediumName }} &middot; {{ item.standardName }} &middot;
+                    {{ item.subjectName }}
+                  </div>
+                </td>
+
+                <td>
+                  <div>
+                    {{ item.sectionCount }} sec &middot; {{ item.totalAttemptableQuestions }}/{{
+                      item.totalPaperQuestions
+                    }}
+                    Qs &middot; {{ item.durationMinutes }}m
+                  </div>
+                  <div class="muted" [class.has-neg]="item.hasNegativeMarking">
+                    {{ item.markingSummary }}
+                  </div>
+                </td>
+
+                <td>
+                  <span
+                    class="balance-badge"
+                    [class.is-balanced]="item.marksBalanced"
+                    [class.is-unbalanced]="!item.marksBalanced"
+                  >
+                    {{ item.computedTotalMarks }} / {{ item.totalMarks }} M
+                  </span>
+                </td>
+
+                <td>
+                  @if (canManage()) {
+                    <app-status-switch
+                      [checked]="item.status === 'active'"
+                      [disabled]="pendingActionId() === item.id"
+                      [actionName]="item.status === 'active' ? 'deactivate' : 'activate'"
+                      [ariaLabel]="
+                        item.status === 'active' ? 'Deactivate blueprint' : 'Activate blueprint'
+                      "
+                      [tooltip]="
+                        item.status === 'active' ? 'Click to deactivate' : 'Click to activate'
+                      "
+                      (toggled)="toggleStatus(item)"
+                    />
+                  } @else {
+                    <span class="status-pill" [attr.data-status]="item.status">
+                      {{ item.status }}
+                    </span>
+                  }
+                </td>
+
+                <td class="actions-cell">
+                  <div class="row-actions">
+                    <a
+                      class="icon-btn"
+                      [routerLink]="['/blueprints', item.id]"
+                      pgTooltip="Preview Matrix & Availability"
+                      aria-label="Preview Matrix"
+                    >
+                      <app-icon name="eye" />
+                    </a>
+
+                    @if (canManage()) {
+                      <a
+                        class="icon-btn"
+                        [routerLink]="['/blueprints', item.id, 'edit']"
+                        pgTooltip="Edit Blueprint"
+                        aria-label="Edit Blueprint"
+                      >
+                        <app-icon name="edit" />
+                      </a>
+
+                      <button
+                        type="button"
+                        class="icon-btn"
+                        pgTooltip="Clone / Cross-Medium Copy"
+                        aria-label="Clone Blueprint"
+                        (click)="openCloneModal(item)"
+                      >
+                        <app-icon name="layers" />
+                      </button>
+
+                      @if (confirmDeleteId() === item.id) {
+                        <button
+                          type="button"
+                          class="btn-danger-sm"
+                          [disabled]="pendingActionId() === item.id"
+                          (click)="confirmDelete(item.id)"
+                        >
+                          Confirm
+                        </button>
+                        <button type="button" class="btn-ghost-sm" (click)="cancelDelete()">
+                          Cancel
+                        </button>
+                      } @else {
+                        <button
+                          type="button"
+                          class="icon-btn is-danger"
+                          pgTooltip="Delete Blueprint"
+                          aria-label="Delete Blueprint"
+                          (click)="requestDelete(item.id)"
+                        >
+                          <app-icon name="trash" />
+                        </button>
+                      }
+                    }
+
+                    @if (canGeneratePaper() && item.status === 'active') {
+                      <a
+                        class="icon-btn is-accent"
+                        [routerLink]="['/papers/generate']"
+                        [queryParams]="{ blueprintId: item.id }"
+                        pgTooltip="Generate Paper"
+                        aria-label="Generate Paper"
+                      >
+                        <app-icon name="file-plus" />
+                      </a>
+                    }
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      @if (totalPages() > 1) {
+        <div class="pagination">
+          <button
+            type="button"
+            class="btn-ghost-sm"
+            [disabled]="page() <= 1"
+            (click)="goToPage(page() - 1)"
+          >
+            Previous
+          </button>
+          <span>Page {{ page() }} of {{ totalPages() }}</span>
+          <button
+            type="button"
+            class="btn-ghost-sm"
+            [disabled]="page() >= totalPages()"
+            (click)="goToPage(page() + 1)"
+          >
+            Next
+          </button>
+        </div>
+      }
+    }
+  </section>
+
+  @if (cloneTarget(); as target) {
+    <div class="modal-backdrop" role="dialog" aria-modal="true" aria-label="Clone Blueprint">
+      <div class="modal-card">
+        <div class="modal-head">
+          <h2>Clone Blueprint</h2>
+          <button type="button" class="icon-btn" aria-label="Close" (click)="closeCloneModal()">
+            <app-icon name="x" />
+          </button>
+        </div>
+        <p class="muted">
+          Copy in the same medium, or pick another medium to auto-map Standard, Subject &amp;
+          Chapters using equivalence keys.
+        </p>
+
+        <label class="field">
+          <span>New Blueprint Name</span>
+          <input
+            type="text"
+            [value]="cloneName()"
+            (input)="cloneName.set($any($event.target).value)"
+          />
+        </label>
+
+        <label class="field">
+          <span>Target Medium</span>
+          <select [value]="cloneMediumId()" (change)="cloneMediumId.set($any($event.target).value)">
+            @for (m of mediums(); track m.id) {
+              <option [value]="m.id">
+                {{ m.name }} {{ m.id === target.mediumId ? '(Same Medium)' : '(Cross-Medium Map)' }}
+              </option>
+            }
+          </select>
+        </label>
+
+        <label class="field">
+          <span>Exam Type</span>
+          <select
+            [value]="cloneExamTypeId()"
+            (change)="cloneExamTypeId.set($any($event.target).value)"
+          >
+            @for (et of examTypes(); track et.id) {
+              <option [value]="et.id">{{ et.name }}</option>
+            }
+          </select>
+        </label>
+
+        <div class="modal-actions">
+          <button type="button" class="btn-ghost" (click)="closeCloneModal()">Cancel</button>
+          <button type="button" class="btn-primary" [disabled]="cloning()" (click)="submitClone()">
+            {{ cloning() ? 'Cloning…' : 'Clone as Draft' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+</section>

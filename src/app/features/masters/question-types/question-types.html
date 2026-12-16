@@ -252,27 +252,22 @@
                 <td>{{ questionType.order }}</td>
                 <td>
                   @if (canManage() && questionType.deletedAt === null) {
-                    <button
-                      type="button"
-                      [class]="'pill pill--button pill--' + questionType.status"
+                    <app-status-switch
+                      [checked]="questionType.status === 'active'"
                       [disabled]="busyId() === questionType.id"
-                      [attr.data-action]="
-                        questionType.status === 'active' ? 'deactivate' : 'activate'
-                      "
-                      [attr.aria-label]="
+                      [actionName]="questionType.status === 'active' ? 'deactivate' : 'activate'"
+                      [ariaLabel]="
                         questionType.status === 'active'
                           ? 'Deactivate question type'
                           : 'Activate question type'
                       "
-                      [pgTooltip]="
+                      [tooltip]="
                         questionType.status === 'active'
                           ? 'Click to deactivate'
                           : 'Click to activate'
                       "
-                      (click)="toggleStatus(questionType)"
-                    >
-                      {{ questionType.status }}
-                    </button>
+                      (toggled)="toggleStatus(questionType)"
+                    />
                   } @else {
                     <span [class]="'pill pill--' + questionType.status">{{
                       questionType.status

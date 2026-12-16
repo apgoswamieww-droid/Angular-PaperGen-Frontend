@@ -211,21 +211,18 @@
                 </td>
                 <td>
                   @if (canManage() && medium.deletedAt === null) {
-                    <button
-                      type="button"
-                      [class]="'pill pill--button pill--' + medium.status"
+                    <app-status-switch
+                      [checked]="medium.status === 'active'"
                       [disabled]="busyId() === medium.id"
-                      [attr.data-action]="medium.status === 'active' ? 'deactivate' : 'activate'"
-                      [attr.aria-label]="
+                      [actionName]="medium.status === 'active' ? 'deactivate' : 'activate'"
+                      [ariaLabel]="
                         medium.status === 'active' ? 'Deactivate medium' : 'Activate medium'
                       "
-                      [pgTooltip]="
+                      [tooltip]="
                         medium.status === 'active' ? 'Click to deactivate' : 'Click to activate'
                       "
-                      (click)="toggleStatus(medium)"
-                    >
-                      {{ medium.status }}
-                    </button>
+                      (toggled)="toggleStatus(medium)"
+                    />
                   } @else {
                     <span [class]="'pill pill--' + medium.status">{{ medium.status }}</span>
                   }

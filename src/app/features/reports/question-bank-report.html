@@ -1,0 +1,588 @@
+<section class="page">
+  @if (school(); as sch) {
+    <div class="print-banner">
+      <div class="print-banner__title">
+        {{ sch.name }}
+        @if (sch.city) {
+          &mdash; {{ sch.city }}
+        }
+      </div>
+      <div class="print-banner__meta">
+        <span>Question Bank Analytics Report</span>
+        <span>Generated: {{ sch.generatedAt.slice(0, 10) }}</span>
+      </div>
+    </div>
+  }
+
+  <header class="page__head no-print">
+    <div>
+      <a class="back-link" routerLink="/reports">
+        <app-icon name="arrow-right" class="back-link__icon" />
+        Back to Reports
+      </a>
+      <h1>Question Bank Report</h1>
+      <p>
+        Live distribution across Medium, Standard, Subject, Chapter and Topic for
+        {{ school()?.name || 'your school' }}.
+      </p>
+    </div>
+
+    <div class="page__actions">
+      <button
+        type="button"
+        class="btn-ghost"
+        data-testid="refresh-report"
+        [disabled]="loading()"
+        (click)="loadReport()"
+      >
+        <app-icon name="rotate-cw" />
+        Refresh
+      </button>
+
+      <button
+        type="button"
+        class="btn-ghost"
+        data-testid="export-excel"
+        [disabled]="loading() || exportingExcel()"
+        (click)="exportExcel()"
+      >
+        <app-icon name="download" />
+        {{ exportingExcel() ? 'Exporting&hellip;' : 'Export Excel' }}
+      </button>
+
+      <button
+        type="button"
+        class="btn-primary"
+        data-testid="export-pdf"
+        [disabled]="loading() || !report()"
+        (click)="exportPdf()"
+      >
+        <app-icon name="file-text" />
+        Export PDF
+      </button>
+    </div>
+  </header>
+
+  @if (error(); as message) {
+    <div class="error-banner" role="alert">
+      <app-icon name="alert-circle" />
+      <span>{{ message }}</span>
+      <button type="button" class="btn-ghost btn-compact" (click)="loadReport()">Retry</button>
+    </div>
+  }
+
+  @if (summary(); as s) {
+    <section class="kpi-grid" data-testid="report-kpis">
+      <article class="kpi-card">
+        <span class="kpi-card__label">Total Questions</span>
+        <strong class="kpi-card__value" data-testid="kpi-total">{{ s.total }}</strong>
+        <div class="kpi-card__meta">
+          <span class="chip">EN: {{ s.englishCount }}</span>
+          <span class="chip">GU: {{ s.gujaratiCount }}</span>
+          <span class="chip">AI: {{ s.aiGeneratedCount }}</span>
+        </div>
+      </article>
+
+      <article class="kpi-card kpi-card--active">
+        <span class="kpi-card__label">Total Active</span>
+        <div class="kpi-card__row">
+          <strong class="kpi-card__value" data-testid="kpi-active">{{ s.active }}</strong>
+          <span class="kpi-card__pct">{{ activePercent() }}%</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill progress-fill--active" [style.width.%]="activePercent()"></div>
+        </div>
+        <span class="kpi-card__sub">Ready for blueprints &amp; paper generation</span>
+      </article>
+
+      <article class="kpi-card kpi-card--inactive">
+        <span class="kpi-card__label">Total Inactive</span>
+        <div class="kpi-card__row">
+          <strong class="kpi-card__value" data-testid="kpi-inactive">{{ s.inactive }}</strong>
+          <span class="kpi-card__pct">{{ inactivePercent() }}%</span>
+        </div>
+        <div class="progress-track">
+          <div
+            class="progress-fill progress-fill--inactive"
+            [style.width.%]="inactivePercent()"
+          ></div>
+        </div>
+        <span class="kpi-card__sub">Drafts / pending verification ({{ s.deleted }} deleted)</span>
+      </article>
+
+      <article class="kpi-card">
+        <span class="kpi-card__label">Curriculum Coverage</span>
+        <strong class="kpi-card__value">{{ s.chapterCount }} Chapters</strong>
+        <div class="kpi-card__meta">
+          <span class="chip">{{ s.mediumCount }} Medium</span>
+          <span class="chip">{{ s.standardCount }} Std</span>
+          <span class="chip">{{ s.subjectCount }} Sub</span>
+          <span class="chip">{{ s.topicCount }} Topic</span>
+        </div>
+        <span class="kpi-card__sub" [class.text-warn]="s.emptyChapterCount > 0">
+          {{ s.emptyChapterCount }} chapter(s) with 0 questions
+        </span>
+      </article>
+    </section>
+  }
+
+  <section class="card">
+    <div class="filter-bar no-print" data-testid="report-filters">
+      <label class="field">
+        <span class="field__label">Medium</span>
+        <select
+          data-testid="report-medium-filter"
+          [value]="mediumFilter()"
+          (change)="setMediumFilter($any($event.target).value)"
+        >
+          <option value="all">All mediums</option>
+          @for (medium of mediums(); track medium.id) {
+            <option [value]="medium.id">{{ medium.name }}</option>
+          }
+        </select>
+      </label>
+
+      <label class="field">
+        <span class="field__label">Standard</span>
+        <select
+          data-testid="report-standard-filter"
+          [value]="standardFilter()"
+          [disabled]="mediumFilter() === 'all' || standardsLoading()"
+          (change)="setStandardFilter($any($event.target).value)"
+        >
+          <option value="all">
+            {{
+              standardsLoading()
+                ? 'Loading standards&hellip;'
+                : mediumFilter() === 'all'
+                  ? 'Select medium first'
+                  : 'All standards'
+            }}
+          </option>
+          @for (std of standardOptions(); track std.id) {
+            <option [value]="std.id">{{ std.name }}</option>
+          }
+        </select>
+      </label>
+
+      <label class="field">
+        <span class="field__label">Subject</span>
+        <select
+          data-testid="report-subject-filter"
+          [value]="subjectFilter()"
+          [disabled]="standardFilter() === 'all' || subjectsLoading()"
+          (change)="setSubjectFilter($any($event.target).value)"
+        >
+          <option value="all">
+            {{
+              subjectsLoading()
+                ? 'Loading subjects&hellip;'
+                : standardFilter() === 'all'
+                  ? 'Select standard first'
+                  : 'All subjects'
+            }}
+          </option>
+          @for (sub of subjectOptions(); track sub.id) {
+            <option [value]="sub.id">{{ sub.name }}</option>
+          }
+        </select>
+      </label>
+
+      <label class="field">
+        <span class="field__label">Chapter</span>
+        <select
+          data-testid="report-chapter-filter"
+          [value]="chapterFilter()"
+          [disabled]="subjectFilter() === 'all' || chaptersLoading()"
+          (change)="setChapterFilter($any($event.target).value)"
+        >
+          <option value="all">
+            {{
+              chaptersLoading()
+                ? 'Loading chapters&hellip;'
+                : subjectFilter() === 'all'
+                  ? 'Select subject first'
+                  : 'All chapters'
+            }}
+          </option>
+          @for (ch of chapterOptions(); track ch.id) {
+            <option [value]="ch.id">{{ ch.name }}</option>
+          }
+        </select>
+      </label>
+
+      <label class="field">
+        <span class="field__label">Language</span>
+        <select
+          data-testid="report-language-filter"
+          [value]="languageFilter()"
+          (change)="setLanguageFilter($any($event.target).value)"
+        >
+          <option value="all">All languages</option>
+          <option value="en">English (EN)</option>
+          <option value="gu">Gujarati (GU)</option>
+        </select>
+      </label>
+
+      <label class="toggle">
+        <input
+          type="checkbox"
+          data-testid="report-include-empty"
+          [checked]="includeEmpty()"
+          (change)="toggleIncludeEmpty($any($event.target).checked)"
+        />
+        <span>Show 0-question items</span>
+      </label>
+
+      @if (hasFilters()) {
+        <button type="button" class="btn-ghost btn-compact" (click)="clearFilters()">
+          Reset filters
+        </button>
+      }
+    </div>
+
+    <div class="tabs-toolbar no-print">
+      <div class="tabs" role="tablist" aria-label="Question breakdown level">
+        <button
+          type="button"
+          class="tab-btn"
+          data-testid="tab-medium"
+          [class.is-active]="activeTab() === 'medium'"
+          (click)="setTab('medium')"
+        >
+          Medium-wise ({{ filteredMediumRows().length }})
+        </button>
+        <button
+          type="button"
+          class="tab-btn"
+          data-testid="tab-standard"
+          [class.is-active]="activeTab() === 'standard'"
+          (click)="setTab('standard')"
+        >
+          Standard-wise ({{ filteredStandardRows().length }})
+        </button>
+        <button
+          type="button"
+          class="tab-btn"
+          data-testid="tab-subject"
+          [class.is-active]="activeTab() === 'subject'"
+          (click)="setTab('subject')"
+        >
+          Subject-wise ({{ filteredSubjectRows().length }})
+        </button>
+        <button
+          type="button"
+          class="tab-btn"
+          data-testid="tab-chapter"
+          [class.is-active]="activeTab() === 'chapter'"
+          (click)="setTab('chapter')"
+        >
+          Chapter-wise ({{ filteredChapterRows().length }})
+        </button>
+        <button
+          type="button"
+          class="tab-btn"
+          data-testid="tab-topic"
+          [class.is-active]="activeTab() === 'topic'"
+          (click)="setTab('topic')"
+        >
+          Topic-wise ({{ filteredTopicRows().length }})
+        </button>
+      </div>
+
+      <div class="tabs-toolbar__right">
+        <label class="search">
+          <app-icon name="search" />
+          <input
+            type="search"
+            data-testid="report-table-search"
+            placeholder="Filter table rows&hellip;"
+            [value]="tableSearch()"
+            (input)="tableSearch.set($any($event.target).value)"
+          />
+        </label>
+
+        <select
+          class="sort-select"
+          data-testid="report-sort"
+          aria-label="Sort breakdown rows"
+          [value]="sortBy()"
+          (change)="sortBy.set($any($event.target).value)"
+        >
+          <option value="order">Curriculum order</option>
+          <option value="totalDesc">Highest questions</option>
+          <option value="totalAsc">Lowest questions</option>
+          <option value="nameAsc">Name (A-Z)</option>
+        </select>
+      </div>
+    </div>
+
+    @if (loading() && !report()) {
+      <div class="state-box">Loading question bank analytics&hellip;</div>
+    } @else {
+      <!-- 1. Medium-wise -->
+      <section
+        class="breakdown-section"
+        [class.is-print-only]="activeTab() !== 'medium'"
+        data-testid="section-medium"
+      >
+        <h2 class="section-print-title">Medium-wise Question Count</h2>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Medium</th>
+                <th class="num">Active</th>
+                <th class="num">Inactive</th>
+                <th class="num">Total</th>
+                <th class="num">EN</th>
+                <th class="num">GU</th>
+                <th class="num">Share</th>
+                <th class="bar-col">Distribution</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of filteredMediumRows(); track row.mediumId; let i = $index) {
+                <tr class="is-clickable" (click)="drillDownMedium(row)">
+                  <td class="muted">{{ i + 1 }}</td>
+                  <td class="strong">{{ row.mediumName }}</td>
+                  <td class="num text-active">{{ row.active }}</td>
+                  <td class="num text-inactive">{{ row.inactive }}</td>
+                  <td class="num strong">{{ row.total }}</td>
+                  <td class="num">{{ row.englishCount }}</td>
+                  <td class="num">{{ row.gujaratiCount }}</td>
+                  <td class="num">{{ row.sharePct }}%</td>
+                  <td class="bar-col">
+                    <div
+                      class="mini-bar"
+                      [title]="row.active + ' active / ' + row.inactive + ' inactive'"
+                    >
+                      <span class="mini-bar__active" [style.width.%]="barActiveWidth(row)"></span>
+                    </div>
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="9" class="empty-cell">
+                    No medium data matches the current filters.
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 2. Standard-wise -->
+      <section
+        class="breakdown-section"
+        [class.is-print-only]="activeTab() !== 'standard'"
+        data-testid="section-standard"
+      >
+        <h2 class="section-print-title">Standard-wise Question Count</h2>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Medium</th>
+                <th>Standard</th>
+                <th class="num">Active</th>
+                <th class="num">Inactive</th>
+                <th class="num">Total</th>
+                <th class="num">Share</th>
+                <th class="bar-col">Distribution</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of filteredStandardRows(); track row.standardId; let i = $index) {
+                <tr class="is-clickable" (click)="drillDownStandard(row)">
+                  <td class="muted">{{ i + 1 }}</td>
+                  <td>{{ row.mediumName }}</td>
+                  <td class="strong">{{ row.standardName }}</td>
+                  <td class="num text-active">{{ row.active }}</td>
+                  <td class="num text-inactive">{{ row.inactive }}</td>
+                  <td class="num strong">{{ row.total }}</td>
+                  <td class="num">{{ row.sharePct }}%</td>
+                  <td class="bar-col">
+                    <div class="mini-bar">
+                      <span class="mini-bar__active" [style.width.%]="barActiveWidth(row)"></span>
+                    </div>
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="8" class="empty-cell">
+                    No standard data matches the current filters.
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 3. Subject-wise -->
+      <section
+        class="breakdown-section"
+        [class.is-print-only]="activeTab() !== 'subject'"
+        data-testid="section-subject"
+      >
+        <h2 class="section-print-title">Subject-wise Question Count</h2>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Medium</th>
+                <th>Standard</th>
+                <th>Subject</th>
+                <th class="num">Chapters</th>
+                <th class="num">0-Q Ch.</th>
+                <th class="num">Active</th>
+                <th class="num">Inactive</th>
+                <th class="num">Total</th>
+                <th class="num">Share</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of filteredSubjectRows(); track row.subjectId; let i = $index) {
+                <tr class="is-clickable" (click)="drillDownSubject(row)">
+                  <td class="muted">{{ i + 1 }}</td>
+                  <td>{{ row.mediumName }}</td>
+                  <td>{{ row.standardName }}</td>
+                  <td class="strong">{{ row.subjectName }}</td>
+                  <td class="num">{{ row.chapterCount }}</td>
+                  <td class="num" [class.text-warn]="row.emptyChapterCount > 0">
+                    {{ row.emptyChapterCount }}
+                  </td>
+                  <td class="num text-active">{{ row.active }}</td>
+                  <td class="num text-inactive">{{ row.inactive }}</td>
+                  <td class="num strong">{{ row.total }}</td>
+                  <td class="num">{{ row.sharePct }}%</td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="10" class="empty-cell">
+                    No subject data matches the current filters.
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 4. Chapter-wise -->
+      <section
+        class="breakdown-section"
+        [class.is-print-only]="activeTab() !== 'chapter'"
+        data-testid="section-chapter"
+      >
+        <h2 class="section-print-title">Chapter-wise Question Count</h2>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Medium &rsaquo; Standard &rsaquo; Subject</th>
+                <th>Chapter</th>
+                <th>Type</th>
+                <th class="num">Active</th>
+                <th class="num">Inactive</th>
+                <th class="num">Total</th>
+                <th class="num">Share</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of filteredChapterRows(); track row.chapterId; let i = $index) {
+                <tr
+                  class="is-clickable"
+                  [class.row-empty]="row.total === 0"
+                  (click)="drillDownChapter(row)"
+                >
+                  <td class="muted">{{ i + 1 }}</td>
+                  <td class="lineage">
+                    {{ row.mediumName }} &rsaquo; {{ row.standardName }} &rsaquo;
+                    {{ row.subjectName }}
+                  </td>
+                  <td class="strong">{{ row.chapterName }}</td>
+                  <td>
+                    <span class="ref-badge">{{ row.referenceType.toUpperCase() }}</span>
+                  </td>
+                  <td class="num text-active">{{ row.active }}</td>
+                  <td class="num text-inactive">{{ row.inactive }}</td>
+                  <td class="num strong">{{ row.total }}</td>
+                  <td class="num">{{ row.sharePct }}%</td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="8" class="empty-cell">
+                    No chapter data matches the current filters.
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 5. Topic-wise -->
+      <section
+        class="breakdown-section"
+        [class.is-print-only]="activeTab() !== 'topic'"
+        data-testid="section-topic"
+      >
+        <h2 class="section-print-title">Topic-wise Question Count</h2>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Medium &rsaquo; Std &rsaquo; Subject</th>
+                <th>Chapter</th>
+                <th>Topic</th>
+                <th class="num">Active</th>
+                <th class="num">Inactive</th>
+                <th class="num">Total</th>
+                <th class="num">Share</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (
+                row of filteredTopicRows();
+                track row.chapterId + '-' + (row.topicId ?? 'unassigned');
+                let i = $index
+              ) {
+                <tr [class.row-empty]="row.total === 0">
+                  <td class="muted">{{ i + 1 }}</td>
+                  <td class="lineage">
+                    {{ row.mediumName }} &rsaquo; {{ row.standardName }} &rsaquo;
+                    {{ row.subjectName }}
+                  </td>
+                  <td>{{ row.chapterName }}</td>
+                  <td class="strong">
+                    @if (row.isUnassigned) {
+                      <span class="unassigned-badge">{{ row.topicName }}</span>
+                    } @else {
+                      {{ row.topicName }}
+                    }
+                  </td>
+                  <td class="num text-active">{{ row.active }}</td>
+                  <td class="num text-inactive">{{ row.inactive }}</td>
+                  <td class="num strong">{{ row.total }}</td>
+                  <td class="num">{{ row.sharePct }}%</td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="8" class="empty-cell">No topic data matches the current filters.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+    }
+  </section>
+</section>

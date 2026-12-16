@@ -120,6 +120,13 @@ export const routes: Routes = [
         loadComponent: () => import('./admin/features/plans/plans').then((m) => m.Plans),
       },
       {
+        path: 'textbooks',
+        title: 'Platform & School Textbooks · Paper Generator',
+        data: { portal: 'admin' },
+        loadComponent: () =>
+          import('./features/textbooks/textbooks-library').then((m) => m.TextbooksLibrary),
+      },
+      {
         path: 'users',
         title: 'Platform Users · Paper Generator',
         loadComponent: () =>
@@ -259,40 +266,79 @@ export const routes: Routes = [
         loadComponent: () => import('./features/questions/questions').then((m) => m.Questions),
       },
       {
+        path: 'ai-generator/auto',
+        title: 'Hourly Auto-Generate MCQs - Paper Generator',
+        canActivate: [permissionGuard('questions.manage')],
+        loadComponent: () =>
+          import('./features/ai-questions/auto-mcq-studio').then((m) => m.AutoMcqStudio),
+      },
+      {
+        path: 'ai-generator',
+        title: 'AI Question Generator - Paper Generator',
+        canActivate: [permissionGuard('questions.manage')],
+        loadComponent: () =>
+          import('./features/ai-questions/ai-question-studio').then((m) => m.AiQuestionStudio),
+      },
+      {
+        path: 'textbooks',
+        title: 'Textbooks & Materials - Paper Generator',
+        canActivate: [permissionGuard('masters.view')],
+        data: { portal: 'school' },
+        loadComponent: () =>
+          import('./features/textbooks/textbooks-library').then((m) => m.TextbooksLibrary),
+      },
+      {
+        path: 'blueprints/new',
+        title: 'Create Blueprint · Paper Generator',
+        canActivate: [permissionGuard('blueprints.manage')],
+        loadComponent: () =>
+          import('./features/blueprints/blueprint-form').then((m) => m.BlueprintForm),
+      },
+      {
+        path: 'blueprints/:id/edit',
+        title: 'Edit Blueprint · Paper Generator',
+        canActivate: [permissionGuard('blueprints.manage')],
+        loadComponent: () =>
+          import('./features/blueprints/blueprint-form').then((m) => m.BlueprintForm),
+      },
+      {
+        path: 'blueprints/:id',
+        title: 'Blueprint Matrix · Paper Generator',
+        canActivate: [permissionGuard('blueprints.view')],
+        loadComponent: () =>
+          import('./features/blueprints/blueprint-detail').then((m) => m.BlueprintDetail),
+      },
+      {
         path: 'blueprints',
         title: 'Blueprints · Paper Generator',
         canActivate: [permissionGuard('blueprints.view')],
-        loadComponent: () =>
-          import('./features/placeholder/placeholder').then((m) => m.Placeholder),
-        data: {
-          title: 'Blueprints',
-          description: 'Define section-wise marks distribution for every examination.',
-          icon: 'layers',
-        },
+        loadComponent: () => import('./features/blueprints/blueprints').then((m) => m.Blueprints),
       },
       {
         path: 'papers/generate',
         title: 'Generate Paper · Paper Generator',
         canActivate: [permissionGuard('papers.manage')],
         loadComponent: () =>
-          import('./features/placeholder/placeholder').then((m) => m.Placeholder),
-        data: {
-          title: 'Generate Paper',
-          description: 'Pick a blueprint and generate a balanced, exam-ready question paper.',
-          icon: 'file-plus',
-        },
+          import('./features/papers/paper-generate').then((m) => m.PaperGenerate),
+      },
+      {
+        path: 'papers/:id',
+        title: 'Paper Print Studio · Paper Generator',
+        canActivate: [permissionGuard('papers.view')],
+        loadComponent: () => import('./features/papers/paper-studio').then((m) => m.PaperStudio),
       },
       {
         path: 'papers',
         title: 'My Papers · Paper Generator',
         canActivate: [permissionGuard('papers.view')],
+        loadComponent: () => import('./features/papers/papers-list').then((m) => m.PapersList),
+      },
+      {
+        path: 'reports/question-bank',
+        title: 'Question Bank Report · Paper Generator',
+        canActivate: [permissionGuard('reports.view')],
         loadComponent: () =>
-          import('./features/placeholder/placeholder').then((m) => m.Placeholder),
-        data: {
-          title: 'My Papers',
-          description: 'Browse, edit and export every paper you have generated.',
-          icon: 'file-text',
-        },
+          import('./features/reports/question-bank-report').then((m) => m.QuestionBankReport),
       },
       {
         path: 'reports/class-students',

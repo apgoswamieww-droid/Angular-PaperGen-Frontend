@@ -25,5 +25,12 @@ export class Reports {
       icon: 'users',
       path: '/reports/class-students',
     },
+    {
+      title: 'Question Bank',
+      description:
+        'Total, Active & Inactive questions broken down by Medium, Standard, Subject, Chapter and Topic with Excel & PDF export.',
+      icon: 'help-circle',
+      path: '/reports/question-bank',
+    },
   ];
 }

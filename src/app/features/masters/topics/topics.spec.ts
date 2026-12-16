@@ -526,8 +526,9 @@ describe('Topics', () => {
 
     flushTopics({ ...PAGE, items: [{ ...TOPICS[0], status: 'inactive' }, TOPICS[1]] });
 
-    expect(rows()[0].textContent).toContain('inactive');
-    expect(rows()[0].querySelector('[data-action="activate"]')).not.toBeNull();
+    const nextToggle = rows()[0].querySelector<HTMLButtonElement>('[data-action="activate"]');
+    expect(nextToggle?.getAttribute('aria-checked')).toBe('false');
+    expect(nextToggle?.classList.contains('is-inactive')).toBe(true);
   });
 
   it('deletes a topic after an inline confirmation', () => {

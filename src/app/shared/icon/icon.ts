@@ -37,6 +37,7 @@ export type IconName =
   | 'server'
   | 'settings'
   | 'shield'
+  | 'sparkles'
   | 'target'
   | 'trash'
   | 'upload'
@@ -228,6 +229,15 @@ export type IconName =
       }
       @case ('shield') {
         <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+      }
+      @case ('sparkles') {
+        <path
+          d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"
+        />
+        <path d="M5 3v4" />
+        <path d="M19 17v4" />
+        <path d="M3 5h4" />
+        <path d="M17 19h4" />
       }
       @case ('target') {
         <circle cx="12" cy="12" r="9" />

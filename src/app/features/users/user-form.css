@@ -413,6 +413,57 @@
 
 /* ---------- responsive & motion ---------- */
 
+/* ---------- student profile picture ---------- */
+
+.photo-field {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.photo-preview {
+  display: grid;
+  place-items: center;
+  width: 4.5rem;
+  height: 4.5rem;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 2px solid var(--pg-border);
+  background: var(--pg-primary-soft);
+  color: var(--pg-primary);
+  font-size: 1.125rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.photo-preview__img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.photo-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.photo-controls__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.photo-upload-btn {
+  cursor: pointer;
+}
+
+/* ---------- responsive & motion ---------- */
+
 @media (max-width: 640px) {
   .form__row,
   .form__row--3 {

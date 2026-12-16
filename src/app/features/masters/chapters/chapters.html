@@ -316,21 +316,18 @@
                 <td>{{ chapter.order }}</td>
                 <td>
                   @if (canManage() && chapter.deletedAt === null) {
-                    <button
-                      type="button"
-                      [class]="'pill pill--button pill--' + chapter.status"
+                    <app-status-switch
+                      [checked]="chapter.status === 'active'"
                       [disabled]="busyId() === chapter.id"
-                      [attr.data-action]="chapter.status === 'active' ? 'deactivate' : 'activate'"
-                      [attr.aria-label]="
+                      [actionName]="chapter.status === 'active' ? 'deactivate' : 'activate'"
+                      [ariaLabel]="
                         chapter.status === 'active' ? 'Deactivate chapter' : 'Activate chapter'
                       "
-                      [pgTooltip]="
+                      [tooltip]="
                         chapter.status === 'active' ? 'Click to deactivate' : 'Click to activate'
                       "
-                      (click)="toggleStatus(chapter)"
-                    >
-                      {{ chapter.status }}
-                    </button>
+                      (toggled)="toggleStatus(chapter)"
+                    />
                   } @else {
                     <span [class]="'pill pill--' + chapter.status">{{ chapter.status }}</span>
                   }

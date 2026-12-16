@@ -36,6 +36,15 @@
               </a>
             }
             <a
+              class="btn-ghost"
+              [routerLink]="['/ai-generator']"
+              [queryParams]="{ fromQuestionId: question.id }"
+              data-testid="generate-similar-btn"
+            >
+              <app-icon name="sparkles" />
+              Similar with AI
+            </a>
+            <a
               class="btn-primary"
               [routerLink]="['/questions', question.id, 'edit']"
               data-testid="edit-question"

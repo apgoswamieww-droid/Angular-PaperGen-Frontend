@@ -48,8 +48,9 @@ describe('AdminShell', () => {
   it('renders the platform header, sidebar navigation and footer', () => {
     expect(element().querySelector('.topbar')).toBeTruthy();
     expect(element().querySelector('.footer')).toBeTruthy();
-    expect(element().querySelectorAll('.nav-item').length).toBe(7);
+    expect(element().querySelectorAll('.nav-item').length).toBe(8);
     expect(element().textContent).toContain('Platform console');
+    expect(element().textContent).toContain('Textbooks & PDFs');
     expect(element().textContent).toContain('Schools & Institutes');
   });
 
@@ -129,7 +130,19 @@ describe('AdminShell', () => {
   });
 
   it('signs out to the platform login', () => {
-    const navigateSpy = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+    const auth = TestBed.inject(AdminAuthService);
+    const httpMock = TestBed.inject(HttpTestingController);
+    auth.login({ email: ADMIN_USER.email, password: 'secret-pass-1', remember: false }).subscribe();
+    httpMock.expectOne('/api/admin/auth/login').flush({ accessToken: 'admin-1', user: ADMIN_USER });
+    fixture.detectChanges();
+
+    let authenticatedDuringNavigate = auth.isAuthenticated();
+    const navigateSpy = vi.spyOn(router, 'navigateByUrl').mockImplementation(() => {
+      authenticatedDuringNavigate = auth.isAuthenticated();
+      return Promise.resolve(true);
+    });
+
+    expect(auth.isAuthenticated()).toBe(true);
 
     element().querySelector<HTMLButtonElement>('.user-chip')?.click();
     fixture.detectChanges();
@@ -137,7 +150,9 @@ describe('AdminShell', () => {
     element().querySelector<HTMLButtonElement>('.user-menu__item--danger')?.click();
     fixture.detectChanges();
 
+    expect(authenticatedDuringNavigate).toBe(false);
     expect(navigateSpy).toHaveBeenCalledWith('/admin/login');
     expect(element().querySelector('.user-menu')).toBeNull();
+    httpMock.expectOne('/api/admin/auth/logout').flush(null);
   });
 });

@@ -282,21 +282,18 @@
                 <td>{{ standard.order }}</td>
                 <td>
                   @if (canManage() && standard.deletedAt === null) {
-                    <button
-                      type="button"
-                      [class]="'pill pill--button pill--' + standard.status"
+                    <app-status-switch
+                      [checked]="standard.status === 'active'"
                       [disabled]="busyId() === standard.id"
-                      [attr.data-action]="standard.status === 'active' ? 'deactivate' : 'activate'"
-                      [attr.aria-label]="
+                      [actionName]="standard.status === 'active' ? 'deactivate' : 'activate'"
+                      [ariaLabel]="
                         standard.status === 'active' ? 'Deactivate standard' : 'Activate standard'
                       "
-                      [pgTooltip]="
+                      [tooltip]="
                         standard.status === 'active' ? 'Click to deactivate' : 'Click to activate'
                       "
-                      (click)="toggleStatus(standard)"
-                    >
-                      {{ standard.status }}
-                    </button>
+                      (toggled)="toggleStatus(standard)"
+                    />
                   } @else {
                     <span [class]="'pill pill--' + standard.status">{{ standard.status }}</span>
                   }

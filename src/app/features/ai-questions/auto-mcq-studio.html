@@ -1,0 +1,362 @@
+<section class="page">
+  <header class="page__head">
+    <div>
+      <a class="back-link" routerLink="/ai-generator" data-testid="back-to-ai-studio">
+        <app-icon name="arrow-right" class="back-link__icon" />
+        Back to AI Generator
+      </a>
+      <h1>Hourly Auto-Generate MCQs</h1>
+      <p>
+        Automatically generate MCQs every hour from your uploaded &amp; indexed textbooks across
+        Medium, Standard, Subject, Chapter, Topic, Difficulty &amp; Bloom levels whenever your AI
+        router is online.
+      </p>
+    </div>
+
+    <div class="head-actions">
+      <a class="btn-ghost" routerLink="/questions" [queryParams]="{ status: 'inactive' }">
+        <app-icon name="help-circle" />
+        Review Inactive Questions
+      </a>
+      <button
+        type="button"
+        class="btn-primary"
+        data-testid="run-now-btn"
+        [disabled]="loading() || runningNow()"
+        (click)="runNow()"
+      >
+        <app-icon name="sparkles" />
+        {{ runningNow() ? 'Generating&hellip;' : 'Generate ' + questionsPerRun() + ' Now' }}
+      </button>
+    </div>
+  </header>
+
+  @if (loading() && !statusData()) {
+    <div class="card state-box">Loading hourly scheduler status&hellip;</div>
+  } @else if (statusData(); as status) {
+    <section class="status-grid" data-testid="auto-status-cards">
+      <article class="stat-card">
+        <div class="stat-card__top">
+          <span class="stat-card__label">Hourly Scheduler</span>
+          <app-status-switch
+            [checked]="enabled()"
+            [disabled]="saving()"
+            [actionName]="enabled() ? 'deactivate' : 'activate'"
+            [ariaLabel]="
+              enabled() ? 'Disable hourly auto-generation' : 'Enable hourly auto-generation'
+            "
+            [tooltip]="
+              enabled()
+                ? 'Click to pause auto-generation'
+                : 'Click to enable hourly auto-generation'
+            "
+            (toggled)="toggleEnabled()"
+          />
+        </div>
+        <strong class="stat-card__val" data-testid="scheduler-state">
+          {{ enabled() ? 'Enabled · Every ' + intervalMinutes() + 'm' : 'Paused' }}
+        </strong>
+        <span class="stat-card__sub">
+          Next eligible: {{ dateLabel(status.config.nextEligibleAt) }}
+        </span>
+      </article>
+
+      <article class="stat-card">
+        <span class="stat-card__label">AI API Connectivity</span>
+        <strong
+          class="stat-card__val"
+          [class.text-ok]="status.aiHealth.online"
+          [class.text-danger]="!status.aiHealth.online"
+          data-testid="ai-health-state"
+        >
+          {{ status.aiHealth.online ? 'Connected (' + status.aiHealth.provider + ')' : 'Offline' }}
+        </strong>
+        <span class="stat-card__sub">
+          {{ status.aiHealth.reason || status.aiHealth.baseUrl }}
+        </span>
+      </article>
+
+      <article class="stat-card">
+        <span class="stat-card__label">Ready Textbook Material</span>
+        <strong class="stat-card__val" data-testid="ready-books-count">
+          {{ status.readyTextbooksCount }} book(s)
+        </strong>
+        <span class="stat-card__sub">
+          {{ status.matchedChaptersCount }} active chapter(s) matched in scope
+        </span>
+      </article>
+
+      <article class="stat-card">
+        <span class="stat-card__label">Today&apos;s Auto-Saved MCQs</span>
+        <strong class="stat-card__val" data-testid="today-saved-count">
+          {{ status.todaySavedCount }} / {{ status.config.dailyCap }}
+        </strong>
+        <span class="stat-card__sub">Last run: {{ dateLabel(status.config.lastRunAt) }}</span>
+      </article>
+    </section>
+
+    <section class="card form-card" data-testid="auto-config-form">
+      <div class="card__head">
+        <div>
+          <h2>Schedule, Curriculum Scope &amp; Taxonomy Weights</h2>
+          <p>
+            Configure how many MCQs generate per hour and how Difficulty &amp; Bloom levels are
+            balanced.
+          </p>
+        </div>
+        <button
+          type="button"
+          class="btn-primary"
+          data-testid="save-config-btn"
+          [disabled]="saving()"
+          (click)="saveConfig()"
+        >
+          {{ saving() ? 'Saving&hellip;' : 'Save Settings' }}
+        </button>
+      </div>
+
+      <div class="config-grid">
+        <label class="field">
+          <span class="field__label">Questions per Run</span>
+          <input
+            type="number"
+            min="1"
+            max="25"
+            data-testid="input-questions-per-run"
+            [value]="questionsPerRun()"
+            (input)="questionsPerRun.set(+$any($event.target).value || 10)"
+          />
+        </label>
+
+        <label class="field">
+          <span class="field__label">Interval (Minutes)</span>
+          <input
+            type="number"
+            min="15"
+            max="1440"
+            data-testid="input-interval-minutes"
+            [value]="intervalMinutes()"
+            (input)="intervalMinutes.set(+$any($event.target).value || 60)"
+          />
+        </label>
+
+        <label class="field">
+          <span class="field__label">Daily Safety Cap</span>
+          <input
+            type="number"
+            min="1"
+            max="500"
+            data-testid="input-daily-cap"
+            [value]="dailyCap()"
+            (input)="dailyCap.set(+$any($event.target).value || 120)"
+          />
+        </label>
+
+        <label class="field">
+          <span class="field__label">Save Generated Questions As</span>
+          <select
+            data-testid="select-default-status"
+            [value]="defaultStatus()"
+            (change)="defaultStatus.set($any($event.target).value)"
+          >
+            <option value="inactive">Inactive (Teacher reviews first)</option>
+            <option value="active">Active (Ready for papers immediately)</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="weights-row">
+        <div class="weight-box">
+          <h3>Difficulty Level Distribution</h3>
+          <p class="hint">Higher weights get prioritized whenever coverage falls behind.</p>
+          <div class="weight-list">
+            @for (diff of difficulties(); track diff.id) {
+              <label class="weight-item">
+                <span>{{ diff.name }}</span>
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  [value]="difficultyWeight(diff.id)"
+                  (input)="setDifficultyWeight(diff.id, $any($event.target).value)"
+                />
+              </label>
+            }
+          </div>
+        </div>
+
+        <div class="weight-box">
+          <h3>Bloom Taxonomy Distribution</h3>
+          <p class="hint">Rotates across Remember, Understand, Apply, Analyze levels.</p>
+          <div class="weight-list">
+            @for (bloom of blooms(); track bloom.id) {
+              <label class="weight-item">
+                <span>{{ bloom.name }}</span>
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  [value]="bloomWeight(bloom.id)"
+                  (input)="setBloomWeight(bloom.id, $any($event.target).value)"
+                />
+              </label>
+            }
+          </div>
+        </div>
+      </div>
+
+      <div class="scope-section">
+        <h3>Curriculum Scope (Leave unchecked to include ALL uploaded textbooks)</h3>
+        <div class="scope-columns">
+          <div class="scope-box">
+            <span class="field__label">Mediums</span>
+            <div class="chip-checks">
+              @for (m of mediums(); track m.id) {
+                <label class="chip-check">
+                  <input
+                    type="checkbox"
+                    [checked]="selectedMediumIds().has(m.id)"
+                    (change)="toggleMediumScope(m.id, $any($event.target).checked)"
+                  />
+                  <span>{{ m.name }}</span>
+                </label>
+              }
+            </div>
+          </div>
+
+          <div class="scope-box">
+            <span class="field__label">Standards</span>
+            <div class="chip-checks">
+              @for (s of filteredStandards(); track s.id) {
+                <label class="chip-check">
+                  <input
+                    type="checkbox"
+                    [checked]="selectedStandardIds().has(s.id)"
+                    (change)="toggleStandardScope(s.id, $any($event.target).checked)"
+                  />
+                  <span>{{ s.name }} ({{ s.mediumName }})</span>
+                </label>
+              }
+            </div>
+          </div>
+
+          <div class="scope-box">
+            <span class="field__label">Subjects</span>
+            <div class="chip-checks">
+              @for (sub of filteredSubjects(); track sub.id) {
+                <label class="chip-check">
+                  <input
+                    type="checkbox"
+                    [checked]="selectedSubjectIds().has(sub.id)"
+                    (change)="toggleSubjectScope(sub.id, $any($event.target).checked)"
+                  />
+                  <span>{{ sub.name }} · {{ sub.standardName }}</span>
+                </label>
+              }
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <label class="field">
+        <span class="field__label">Custom Exam Focus Prompt (Optional)</span>
+        <textarea
+          rows="2"
+          maxlength="500"
+          placeholder="e.g., Focus on NCERT conceptual traps and numericals for JEE Main / NEET / GUJCET."
+          [value]="customInstructions()"
+          (input)="customInstructions.set($any($event.target).value)"
+        ></textarea>
+      </label>
+    </section>
+
+    <section class="card" data-testid="auto-run-logs">
+      <div class="card__head">
+        <div>
+          <h2>Recent Auto-Generation Runs</h2>
+          <p>Audit log of every startup, hourly, and manual MCQ generation cycle.</p>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Started At</th>
+              <th>Trigger</th>
+              <th>Status</th>
+              <th>Model</th>
+              <th class="num">Saved / Req</th>
+              <th class="num">Dup Skipped</th>
+              <th>Details</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (run of runs(); track run.id) {
+              <tr>
+                <td>{{ dateLabel(run.startedAt) }}</td>
+                <td>
+                  <span class="pill pill--neutral">{{ run.trigger }}</span>
+                </td>
+                <td>
+                  <span class="pill" [attr.data-run-status]="run.status">{{ run.status }}</span>
+                </td>
+                <td>{{ run.aiModel || '—' }}</td>
+                <td class="num strong">{{ run.savedCount }} / {{ run.requestedCount }}</td>
+                <td class="num">{{ run.duplicateSkippedCount }}</td>
+                <td>
+                  @if (run.itemsBreakdown.length > 0) {
+                    <button type="button" class="btn-link" (click)="toggleRunBreakdown(run.id)">
+                      {{
+                        expandedRunId() === run.id
+                          ? 'Hide slots'
+                          : run.itemsBreakdown.length + ' slot(s)'
+                      }}
+                    </button>
+                  } @else {
+                    <span class="muted">{{ run.errorMessage || '—' }}</span>
+                  }
+                </td>
+              </tr>
+              @if (expandedRunId() === run.id) {
+                <tr class="breakdown-row">
+                  <td colspan="7">
+                    <div class="breakdown-list">
+                      @for (slot of run.itemsBreakdown; track $index) {
+                        <div class="breakdown-item">
+                          <div>
+                            <strong>{{ slot.subjectName }}</strong> &rsaquo; {{ slot.chapterName }}
+                            @if (slot.topicName) {
+                              &rsaquo; <em>{{ slot.topicName }}</em>
+                            }
+                            <span class="tag">{{ slot.mediumName }} · {{ slot.standardName }}</span>
+                            <span class="tag">{{ slot.difficultyName }}</span>
+                            @if (slot.bloomName) {
+                              <span class="tag">{{ slot.bloomName }}</span>
+                            }
+                          </div>
+                          <div>
+                            <span class="strong">{{ slot.saved }}/{{ slot.requested }} saved</span>
+                            @if (slot.error) {
+                              <span class="text-danger"> · {{ slot.error }}</span>
+                            }
+                          </div>
+                        </div>
+                      }
+                    </div>
+                  </td>
+                </tr>
+              }
+            } @empty {
+              <tr>
+                <td colspan="7" class="empty-cell">
+                  No auto-generation runs yet. Enable the scheduler or click Generate Now to test.
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+  }
+</section>

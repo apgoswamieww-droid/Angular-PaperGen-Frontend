@@ -43,6 +43,8 @@ const ROLE_KEY_PATTERN = /^[a-z][a-z0-9_]{1,39}$/;
 const NAME_MAX_LENGTH = 120;
 const PART_NAME_MAX_LENGTH = 60;
 const ADDRESS_MAX_LENGTH = 400;
+const PHOTO_MAX_BYTES = 1024 * 1024;
+const PHOTO_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 
 const FALLBACK_ROLES: RoleOption[] = [
   { key: 'school_admin', name: 'School admin', isSystem: true },
@@ -119,6 +121,8 @@ export class UserForm implements OnInit {
   protected readonly mastersLoading = signal(false);
   protected readonly mastersError = signal<string | null>(null);
   protected readonly subjectQuery = signal('');
+  protected readonly profilePicture = signal('');
+  protected readonly photoError = signal<string | null>(null);
 
   protected readonly genders = GENDERS;
   protected readonly streams = STREAMS;
@@ -185,18 +189,50 @@ export class UserForm implements OnInit {
   private readonly streamValue = toSignal(this.student.controls.stream.valueChanges, {
     initialValue: this.student.controls.stream.value,
   });
+  private readonly mediumValue = toSignal(this.student.controls.mediumId.valueChanges, {
+    initialValue: this.student.controls.mediumId.value,
+  });
+  private readonly standardValue = toSignal(this.student.controls.standardId.valueChanges, {
+    initialValue: this.student.controls.standardId.value,
+  });
+  private readonly firstNameValue = toSignal(this.student.controls.firstName.valueChanges, {
+    initialValue: this.student.controls.firstName.value,
+  });
+  private readonly surnameValue = toSignal(this.student.controls.surname.valueChanges, {
+    initialValue: this.student.controls.surname.value,
+  });
 
   protected readonly roleLocked = computed(() => this.isSelf());
   protected readonly isStudent = computed(() => this.roleValue() === 'student');
   protected readonly isScience = computed(() => this.streamValue() === 'science');
+  protected readonly studentInitials = computed(() => {
+    const first = this.firstNameValue().trim().slice(0, 1);
+    const second = this.surnameValue().trim().slice(0, 1);
+    return `${first}${second}`.toUpperCase() || 'ST';
+  });
+  protected readonly visibleStandards = computed(() => {
+    const mediumId = this.mediumValue();
+    const standards = this.standardOptions();
+
+    return mediumId === '' ? standards : standards.filter((std) => std.mediumId === mediumId);
+  });
   protected readonly filteredSubjects = computed(() => {
     const query = this.subjectQuery().trim().toLowerCase();
+    const standardId = this.standardValue();
+    const mediumId = this.mediumValue();
+    let pool = this.subjectOptions();
 
-    if (query === '') {
-      return this.subjectOptions();
+    if (standardId !== '') {
+      pool = pool.filter((subject) => subject.standardId === standardId);
+    } else if (mediumId !== '') {
+      pool = pool.filter((subject) => subject.mediumId === mediumId);
     }
 
-    return this.subjectOptions().filter(
+    if (query === '') {
+      return pool;
+    }
+
+    return pool.filter(
       (subject) =>
         subject.name.toLowerCase().includes(query) ||
         subject.standardName.toLowerCase().includes(query),
@@ -303,6 +339,7 @@ export class UserForm implements OnInit {
                     subjectIds: profile.subjectIds,
                   },
             );
+            this.profilePicture.set(profile?.profilePicture ?? '');
           }
 
           this.syncRole(user.role);
@@ -368,6 +405,89 @@ export class UserForm implements OnInit {
     return 'Enter a 10-digit mobile number.';
   }
 
+  protected standardLabel(standard: StandardRecord): string {
+    return standard.mediumName ? `${standard.name} (${standard.mediumName})` : standard.name;
+  }
+
+  protected onMediumChange(mediumId: string): void {
+    const currentStdId = this.student.controls.standardId.value;
+    const currentStd = this.standardOptions().find((std) => std.id === currentStdId);
+
+    if (mediumId !== '' && currentStd && currentStd.mediumId !== mediumId) {
+      this.student.controls.standardId.setValue('');
+    }
+
+    const allowedSubjectIds = new Set(
+      this.subjectOptions()
+        .filter((subject) => mediumId === '' || subject.mediumId === mediumId)
+        .map((subject) => subject.id),
+    );
+    const nextSubjectIds = this.student.controls.subjectIds.value.filter((id) =>
+      allowedSubjectIds.has(id),
+    );
+
+    if (nextSubjectIds.length !== this.student.controls.subjectIds.value.length) {
+      this.student.controls.subjectIds.setValue(nextSubjectIds);
+    }
+  }
+
+  protected onStandardChange(standardId: string): void {
+    const selectedStd = this.standardOptions().find((std) => std.id === standardId);
+
+    if (selectedStd && this.student.controls.mediumId.value !== selectedStd.mediumId) {
+      this.student.controls.mediumId.setValue(selectedStd.mediumId);
+    }
+
+    const allowedSubjectIds = new Set(
+      this.subjectOptions()
+        .filter((subject) => standardId === '' || subject.standardId === standardId)
+        .map((subject) => subject.id),
+    );
+    const nextSubjectIds = this.student.controls.subjectIds.value.filter((id) =>
+      allowedSubjectIds.has(id),
+    );
+
+    if (nextSubjectIds.length !== this.student.controls.subjectIds.value.length) {
+      this.student.controls.subjectIds.setValue(nextSubjectIds);
+    }
+  }
+
+  protected onPhotoSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+
+    input.value = '';
+
+    if (!file) {
+      return;
+    }
+
+    if (!PHOTO_TYPES.includes(file.type)) {
+      this.photoError.set('Use a PNG, JPEG or WebP image.');
+      return;
+    }
+
+    if (file.size > PHOTO_MAX_BYTES) {
+      this.photoError.set('Profile photo must be 1 MB or smaller.');
+      return;
+    }
+
+    this.photoError.set(null);
+
+    const reader = new FileReader();
+
+    reader.onload = () => {
+      this.profilePicture.set(typeof reader.result === 'string' ? reader.result : '');
+    };
+    reader.onerror = () => this.photoError.set('Could not read that image. Please try again.');
+    reader.readAsDataURL(file);
+  }
+
+  protected removePhoto(): void {
+    this.profilePicture.set('');
+    this.photoError.set(null);
+  }
+
   protected subjectSelected(id: string): boolean {
     return this.student.controls.subjectIds.value.includes(id);
   }
@@ -431,6 +551,7 @@ export class UserForm implements OnInit {
           aadhaarNumber: student.aadhaarNumber.trim(),
           mediumId: student.mediumId,
           standardId: student.standardId,
+          profilePicture: this.profilePicture(),
         }
       : null;
 

@@ -231,27 +231,22 @@
                 </td>
                 <td>
                   @if (canManage() && difficultyLevel.deletedAt === null) {
-                    <button
-                      type="button"
-                      [class]="'pill pill--button pill--' + difficultyLevel.status"
+                    <app-status-switch
+                      [checked]="difficultyLevel.status === 'active'"
                       [disabled]="busyId() === difficultyLevel.id"
-                      [attr.data-action]="
-                        difficultyLevel.status === 'active' ? 'deactivate' : 'activate'
-                      "
-                      [attr.aria-label]="
+                      [actionName]="difficultyLevel.status === 'active' ? 'deactivate' : 'activate'"
+                      [ariaLabel]="
                         difficultyLevel.status === 'active'
                           ? 'Deactivate difficulty level'
                           : 'Activate difficulty level'
                       "
-                      [pgTooltip]="
+                      [tooltip]="
                         difficultyLevel.status === 'active'
                           ? 'Click to deactivate'
                           : 'Click to activate'
                       "
-                      (click)="toggleStatus(difficultyLevel)"
-                    >
-                      {{ difficultyLevel.status }}
-                    </button>
+                      (toggled)="toggleStatus(difficultyLevel)"
+                    />
                   } @else {
                     <span [class]="'pill pill--' + difficultyLevel.status">{{
                       difficultyLevel.status

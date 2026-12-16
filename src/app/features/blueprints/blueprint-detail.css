@@ -1,0 +1,238 @@
+:host {
+  display: block;
+}
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  max-width: 82rem;
+  margin: 0 auto;
+}
+
+.page__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.page__head h1 {
+  margin: 0.3rem 0 0;
+  font-size: 1.6rem;
+}
+
+.page__head p {
+  margin: 0.25rem 0 0;
+  color: var(--pg-ink-muted);
+}
+
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--pg-primary);
+  font-weight: 600;
+  font-size: 0.85rem;
+  text-decoration: none;
+}
+
+.back-link app-icon {
+  transform: rotate(180deg);
+}
+
+.head-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.btn-primary,
+.btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  height: 2.4rem;
+  padding: 0 0.95rem;
+  border-radius: 0.65rem;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.btn-primary {
+  border: 0;
+  background: linear-gradient(135deg, var(--pg-primary), var(--pg-primary-strong));
+  color: #fff;
+}
+
+.btn-ghost {
+  border: 1px solid var(--pg-border);
+  background: var(--pg-surface);
+  color: var(--pg-ink);
+}
+
+.summary-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 0.75rem;
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.85rem 1rem;
+  border-radius: 0.8rem;
+  border: 1px solid var(--pg-border);
+  background: var(--pg-surface);
+}
+
+.stat span {
+  font-size: 0.76rem;
+  color: var(--pg-ink-muted);
+}
+
+.stat strong {
+  font-size: 1.15rem;
+}
+
+.cap {
+  text-transform: capitalize;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  padding: 1.15rem;
+  border-radius: 0.95rem;
+  border: 1px solid var(--pg-border);
+  background: var(--pg-surface);
+}
+
+.avail-banner[data-readiness='ready'] {
+  border-color: rgb(16 185 129 / 0.35);
+  background: rgb(16 185 129 / 0.08);
+  color: #047857;
+}
+
+.avail-banner[data-readiness='tight'] {
+  border-color: rgb(245 158 11 / 0.35);
+  background: rgb(245 158 11 / 0.08);
+  color: #b45309;
+}
+
+.avail-banner[data-readiness='shortage'] {
+  border-color: rgb(220 38 38 / 0.35);
+  background: rgb(220 38 38 / 0.08);
+  color: #b91c1c;
+}
+
+.avail-banner p {
+  margin: 0.2rem 0 0;
+  font-size: 0.84rem;
+}
+
+.sec-box {
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--pg-border);
+}
+
+.sec-box__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.sec-box__head h3 {
+  margin: 0;
+  font-size: 1.02rem;
+}
+
+.sub-tag,
+.or-pill {
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  background: rgb(59 130 246 / 0.12);
+  color: #1d4ed8;
+  margin-left: 0.35rem;
+}
+
+.detail-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.84rem;
+  margin-top: 0.5rem;
+}
+
+.detail-table th,
+.detail-table td {
+  text-align: left;
+  padding: 0.55rem 0.6rem;
+  border-bottom: 1px solid var(--pg-border);
+}
+
+.detail-table th {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  color: var(--pg-ink-muted);
+}
+
+.neg {
+  color: #b91c1c;
+  font-weight: 700;
+}
+
+.pool-pill {
+  display: inline-block;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.pool-pill[data-readiness='ready'] {
+  background: rgb(16 185 129 / 0.14);
+  color: #047857;
+}
+
+.pool-pill[data-readiness='tight'] {
+  background: rgb(245 158 11 / 0.14);
+  color: #b45309;
+}
+
+.pool-pill[data-readiness='shortage'] {
+  background: rgb(220 38 38 / 0.12);
+  color: #b91c1c;
+}
+
+.ai-link {
+  margin-left: 0.45rem;
+  font-weight: 700;
+  color: var(--pg-primary);
+  text-decoration: none;
+}
+
+.matrix-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr));
+  gap: 1rem;
+}
+
+.muted {
+  color: var(--pg-ink-muted);
+  font-size: 0.84rem;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}

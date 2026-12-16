@@ -1,0 +1,268 @@
+<section class="page">
+  <header class="page__head">
+    <div>
+      <a class="back-link" routerLink="/papers">
+        <app-icon name="arrow-right" />
+        Back to My Papers
+      </a>
+      <h1>Generate Question Paper</h1>
+      <p>
+        Choose an Active Competitive or Board Blueprint, pick Set A–D scrambling, and assemble an
+        editable Draft paper.
+      </p>
+    </div>
+  </header>
+
+  @if (loading()) {
+    <section class="card"><p>Loading active blueprints…</p></section>
+  } @else if (loadError(); as err) {
+    <section class="card">
+      <p class="action-error">{{ err }}</p>
+    </section>
+  } @else if (blueprints().length === 0) {
+    <section class="card empty-box">
+      <app-icon name="layers" />
+      <h3>No Active Blueprints Found</h3>
+      <p>Create and activate at least one Blueprint before generating a question paper.</p>
+      <a class="btn-primary" routerLink="/blueprints/new">
+        <app-icon name="plus" />
+        Create Blueprint
+      </a>
+    </section>
+  } @else {
+    <div class="gen-grid">
+      <section class="card">
+        <h2>1. Select Active Blueprint</h2>
+
+        <label class="field">
+          <span>Blueprint Template</span>
+          <select
+            data-testid="blueprint-select"
+            [value]="selectedBlueprintId()"
+            (change)="selectBlueprint($any($event.target).value)"
+          >
+            @for (bp of blueprints(); track bp.id) {
+              <option [value]="bp.id">
+                [{{ trackLabels[bp.examBoardOrTrack] }}] {{ bp.name }} &mdash; {{ bp.totalMarks }} M
+                ({{ bp.markingSummary }})
+              </option>
+            }
+          </select>
+        </label>
+
+        @if (selectedBlueprint(); as bp) {
+          <div class="bp-preview-card">
+            <div>
+              <strong>{{ bp.name }}</strong>
+              <p>
+                {{ bp.mediumName }} &middot; {{ bp.standardName }} &middot; {{ bp.subjectName }}
+                @if (bp.languageMode === 'bilingual') {
+                  &middot; Bilingual (EN + GU)
+                }
+              </p>
+            </div>
+            <div class="bp-stats">
+              <span>{{ bp.totalMarks }} Marks</span>
+              <span>{{ bp.durationMinutes }} mins</span>
+              <span>{{ bp.totalPaperQuestions }} Qs</span>
+              <span>{{ bp.markingSummary }}</span>
+            </div>
+          </div>
+        }
+
+        @if (checkingAvailability()) {
+          <p class="muted">Checking Question Bank pool readiness…</p>
+        } @else if (availability(); as avail) {
+          <div class="avail-box" [attr.data-readiness]="avail.overallReadiness">
+            @if (avail.overallReadiness === 'shortage') {
+              <strong>
+                Question Bank Shortage ({{ avail.totalShortage }} question(s) short)
+              </strong>
+              <p>
+                Add active questions in Question Bank or generate them via AI Generator before
+                assembling this paper.
+              </p>
+              <a class="ai-link" [routerLink]="['/blueprints', selectedBlueprintId()]">
+                View Shortage Rules &rarr;
+              </a>
+            } @else {
+              <strong>
+                {{
+                  avail.overallReadiness === 'ready'
+                    ? 'Question Bank Ready'
+                    : 'Low Buffer (Exact Match)'
+                }}
+              </strong>
+              <p>
+                {{ avail.totalAvailableMatched }} / {{ avail.totalRequiredQuestions }} required
+                slots ready across all sections.
+              </p>
+            }
+          </div>
+        }
+
+        <h2>2. Paper Options &amp; Multi-Set Scrambling</h2>
+
+        <div class="grid-3">
+          <label class="field span-2">
+            <span>Paper Title</span>
+            <input
+              type="text"
+              data-testid="paper-title-input"
+              [value]="title()"
+              (input)="title.set($any($event.target).value)"
+              placeholder="e.g. JEE Main Mock Test 01"
+            />
+          </label>
+
+          <label class="field">
+            <span>Exam Date (Optional)</span>
+            <input
+              type="date"
+              [value]="examDate()"
+              (input)="examDate.set($any($event.target).value)"
+            />
+          </label>
+        </div>
+
+        <div class="grid-3">
+          <label class="field">
+            <span>Batch / Shift (Optional)</span>
+            <input
+              type="text"
+              [value]="batchOrShift()"
+              (input)="batchOrShift.set($any($event.target).value)"
+              placeholder="e.g. Morning Batch / Div A"
+            />
+          </label>
+
+          <label class="field">
+            <span>Generate Paper Sets</span>
+            <select [value]="setCount()" (change)="setCount.set(+$any($event.target).value)">
+              <option [value]="1">Single Set (Set A)</option>
+              <option [value]="2">2 Sets (Set A &amp; B)</option>
+              <option [value]="4">4 Sets (Set A, B, C, D)</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span>Avoid Recent Papers</span>
+            <select
+              [value]="excludeRecentPapersCount()"
+              (change)="excludeRecentPapersCount.set(+$any($event.target).value)"
+            >
+              <option [value]="0">No restriction</option>
+              <option [value]="1">Avoid last 1 paper</option>
+              <option [value]="3">Avoid last 3 papers</option>
+              <option [value]="5">Avoid last 5 papers</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="grid-3">
+          <label class="field">
+            <span>Page Print Layout</span>
+            <select [value]="paperLayout()" (change)="paperLayout.set($any($event.target).value)">
+              <option value="two_column">2-Column Competitive Booklet (JEE / NEET)</option>
+              <option value="single_column">1-Column Board Sheet (GSEB / CBSE / ICSE)</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span>Bilingual Display (if Bilingual)</span>
+            <select
+              [value]="bilingualLayout()"
+              (change)="bilingualLayout.set($any($event.target).value)"
+            >
+              <option value="stacked">Stacked (English above Gujarati)</option>
+              <option value="side_by_side">Side-by-Side Two Columns</option>
+            </select>
+          </label>
+
+          <label class="toggle-field">
+            <input
+              type="checkbox"
+              [checked]="shuffleOptions()"
+              (change)="shuffleOptions.set($any($event.target).checked)"
+            />
+            <span>Shuffle MCQ Options in Sets B–D</span>
+          </label>
+        </div>
+
+        <h2>3. Header, School Branding &amp; Watermark</h2>
+
+        <div class="grid-3">
+          <label class="field">
+            <span>Custom Header Title (Default: School Name)</span>
+            <input
+              type="text"
+              [value]="schoolName()"
+              (input)="schoolName.set($any($event.target).value)"
+              placeholder="Leave blank to use School Name"
+            />
+          </label>
+
+          <label class="field">
+            <span>Sub-header / Exam Banner</span>
+            <input
+              type="text"
+              [value]="subtitle()"
+              (input)="subtitle.set($any($event.target).value)"
+              placeholder="e.g. All India Test Series"
+            />
+          </label>
+
+          <label class="field">
+            <span>Background Watermark Text</span>
+            <input
+              type="text"
+              [value]="watermarkText()"
+              (input)="watermarkText.set($any($event.target).value)"
+              placeholder="Default: School Name"
+            />
+          </label>
+        </div>
+
+        <div class="checks-row">
+          <label class="toggle-inline">
+            <input
+              type="checkbox"
+              [checked]="showLogo()"
+              (change)="showLogo.set($any($event.target).checked)"
+            />
+            <span>Show School Logo</span>
+          </label>
+          <label class="toggle-inline">
+            <input
+              type="checkbox"
+              [checked]="showExamDate()"
+              (change)="showExamDate.set($any($event.target).checked)"
+            />
+            <span>Show Exam Date</span>
+          </label>
+          <label class="toggle-inline">
+            <input
+              type="checkbox"
+              [checked]="showStudentMetaBox()"
+              (change)="showStudentMetaBox.set($any($event.target).checked)"
+            />
+            <span>Show Student Name / Roll No Box</span>
+          </label>
+        </div>
+
+        <div class="form-actions">
+          <button
+            type="button"
+            class="btn-primary"
+            data-testid="generate-draft-btn"
+            [disabled]="generating() || availability()?.overallReadiness === 'shortage'"
+            (click)="generate()"
+          >
+            <app-icon name="sparkles" />
+            {{ generating() ? 'Assembling Paper…' : 'Generate Draft Paper' }}
+          </button>
+        </div>
+      </section>
+    </div>
+  }
+</section>

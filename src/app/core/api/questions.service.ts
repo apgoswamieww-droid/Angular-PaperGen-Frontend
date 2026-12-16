@@ -74,6 +74,10 @@ export class QuestionsService {
       params = params.set('translationState', query.translationState);
     }
 
+    if (query.generationSource) {
+      params = params.set('generationSource', query.generationSource);
+    }
+
     if (query.includeDeleted) {
       params = params.set('includeDeleted', 'true');
     }

@@ -68,6 +68,7 @@ export class AdminShell {
     {
       label: 'Platform',
       items: [
+        { label: 'Textbooks & PDFs', path: '/admin/textbooks', icon: 'book-open' },
         { label: 'Platform Users', path: '/admin/users', icon: 'users' },
         { label: 'Activity Log', path: '/admin/activity', icon: 'activity' },
         { label: 'Platform Settings', path: '/admin/settings', icon: 'settings' },

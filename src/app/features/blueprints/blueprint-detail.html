@@ -1,0 +1,294 @@
+<section class="page">
+  <header class="page__head no-print">
+    <div>
+      <a class="back-link" routerLink="/blueprints">
+        <app-icon name="arrow-right" />
+        Back to Blueprints
+      </a>
+      @if (blueprint(); as bp) {
+        <h1>{{ bp.name }}</h1>
+        <p>
+          {{ trackLabels[bp.examBoardOrTrack] }} &middot; {{ bp.examTypeName }} &middot;
+          {{ bp.mediumName }} &middot; {{ bp.standardName }} &middot; {{ bp.subjectName }}
+        </p>
+      }
+    </div>
+
+    @if (blueprint(); as bp) {
+      <div class="head-actions">
+        <button type="button" class="btn-ghost" (click)="printMatrix()">Print Blueprint</button>
+
+        @if (canManage()) {
+          <button type="button" class="btn-ghost" (click)="cloneInPlace()">
+            <app-icon name="layers" />
+            Clone
+          </button>
+          <a class="btn-ghost" [routerLink]="['/blueprints', bp.id, 'edit']">
+            <app-icon name="edit" />
+            Edit
+          </a>
+          <button type="button" class="btn-ghost" [disabled]="toggling()" (click)="toggleStatus()">
+            {{ bp.status === 'active' ? 'Deactivate' : 'Activate' }}
+          </button>
+        }
+
+        @if (canGeneratePaper() && bp.status === 'active') {
+          <a
+            class="btn-primary"
+            [routerLink]="['/papers/generate']"
+            [queryParams]="{ blueprintId: bp.id }"
+          >
+            <app-icon name="file-plus" />
+            Generate Paper
+          </a>
+        }
+      </div>
+    }
+  </header>
+
+  @if (loading()) {
+    <section class="card"><p>Loading blueprint matrix…</p></section>
+  } @else if (error(); as err) {
+    <section class="card">
+      <p class="action-error">{{ err }}</p>
+    </section>
+  } @else if (blueprint(); as bp) {
+    <div class="summary-strip">
+      <div class="stat">
+        <span>Total Marks</span>
+        <strong>{{ bp.computedTotalMarks }} / {{ bp.totalMarks }}</strong>
+      </div>
+      <div class="stat">
+        <span>Duration</span>
+        <strong>{{ bp.durationMinutes }} mins</strong>
+      </div>
+      <div class="stat">
+        <span>Questions</span>
+        <strong>{{ bp.totalAttemptableQuestions }} / {{ bp.totalPaperQuestions }}</strong>
+      </div>
+      <div class="stat">
+        <span>Marking Scheme</span>
+        <strong>{{ bp.markingSummary }}</strong>
+      </div>
+      <div class="stat">
+        <span>Status</span>
+        <strong class="cap">{{ bp.status }}</strong>
+      </div>
+    </div>
+
+    @if (availability(); as avail) {
+      <section class="card avail-banner no-print" [attr.data-readiness]="avail.overallReadiness">
+        <div>
+          <strong>
+            Question Bank Audit:
+            {{
+              avail.overallReadiness === 'ready'
+                ? 'All sections ready for paper generation'
+                : avail.overallReadiness === 'tight'
+                  ? 'Low question buffer on some rules'
+                  : avail.totalShortage + ' question(s) missing in bank'
+            }}
+          </strong>
+          <p>
+            {{ avail.readyRulesCount }} ready &middot; {{ avail.tightRulesCount }} tight &middot;
+            {{ avail.shortageRulesCount }} shortage
+          </p>
+        </div>
+      </section>
+    }
+
+    <section class="card">
+      <h2>Section-wise Paper Outline</h2>
+      @for (sec of bp.sections; track sec.order) {
+        <div class="sec-box">
+          <div class="sec-box__head">
+            <h3>
+              {{ sec.title }}
+              @if (sec.subjectName) {
+                <span class="sub-tag">{{ sec.subjectName }}</span>
+              }
+            </h3>
+            <span>
+              {{ sec.attemptableQuestions }}/{{ sec.totalQuestions }} Qs &middot;
+              <strong>{{ sec.effectiveMarks }} Marks</strong>
+            </span>
+          </div>
+          @if (sec.instructions) {
+            <p class="muted">{{ sec.instructions }}</p>
+          }
+
+          <table class="detail-table">
+            <thead>
+              <tr>
+                <th>Question Type</th>
+                <th>Chapters</th>
+                <th>Qs (Attempt)</th>
+                <th>Marks (+ / -)</th>
+                <th>Difficulty / Bloom</th>
+                <th class="no-print">Bank Pool</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (rule of sec.rules; track rule.ruleId) {
+                @let pool = availabilityByRule().get(rule.ruleId);
+
+                <tr>
+                  <td>
+                    <strong>{{ rule.questionTypeName }}</strong>
+                    @if (rule.hasInternalOr) {
+                      <span class="or-pill">OR Pairs</span>
+                    }
+                    @if (rule.partialMarking) {
+                      <span class="or-pill">Partial</span>
+                    }
+                  </td>
+                  <td>
+                    {{
+                      rule.chapterNames.length > 0 ? rule.chapterNames.join(', ') : 'All Chapters'
+                    }}
+                  </td>
+                  <td>
+                    {{ rule.questionCount }}
+                    @if (rule.attemptCount !== rule.questionCount) {
+                      ({{ rule.attemptCount }} attempt)
+                    }
+                  </td>
+                  <td>
+                    +{{ rule.marksPerQuestion }}
+                    @if (rule.negativeMarksPerQuestion > 0) {
+                      / <span class="neg">-{{ rule.negativeMarksPerQuestion }}</span>
+                    }
+                  </td>
+                  <td>
+                    {{ rule.difficultyLevelName || 'Any Diff' }} &middot;
+                    {{ rule.bloomLevelName || 'Any Bloom' }}
+                  </td>
+                  <td class="no-print">
+                    @if (pool) {
+                      <span class="pool-pill" [attr.data-readiness]="pool.readiness">
+                        {{ pool.overlapAdjustedAvailable }} / {{ pool.requiredCount }}
+                      </span>
+                      @if (pool.shortageCount > 0 && pool.suggestedAiChapterId) {
+                        <a
+                          class="ai-link"
+                          [routerLink]="['/ai-generator']"
+                          [queryParams]="{
+                            chapterId: pool.suggestedAiChapterId,
+                            questionTypeId: pool.questionTypeId,
+                            difficultyLevelId: pool.difficultyLevelId,
+                            bloomLevelId: pool.bloomLevelId,
+                            count: pool.shortageCount,
+                          }"
+                        >
+                          + AI ({{ pool.shortageCount }})
+                        </a>
+                      }
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+
+    <div class="matrix-grid">
+      <section class="card">
+        <h3>Weightage by Question Type</h3>
+        <table class="detail-table">
+          <thead>
+            <tr>
+              <th>Type</th>
+              <th>Attempt Qs</th>
+              <th>Marks</th>
+              <th>%</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of bp.metrics.byQuestionType; track row.id) {
+              <tr>
+                <td>{{ row.label }}</td>
+                <td>{{ row.attemptCount }}</td>
+                <td>{{ row.marks }}</td>
+                <td>{{ row.percent }}%</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </section>
+
+      <section class="card">
+        <h3>Weightage by Chapter</h3>
+        <table class="detail-table">
+          <thead>
+            <tr>
+              <th>Chapter</th>
+              <th>Qs</th>
+              <th>Marks</th>
+              <th>%</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of bp.metrics.byChapter; track row.id) {
+              <tr>
+                <td>{{ row.label }}</td>
+                <td>{{ row.attemptCount }}</td>
+                <td>{{ row.marks }}</td>
+                <td>{{ row.percent }}%</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </section>
+
+      <section class="card">
+        <h3>Weightage by Difficulty</h3>
+        <table class="detail-table">
+          <thead>
+            <tr>
+              <th>Difficulty</th>
+              <th>Qs</th>
+              <th>Marks</th>
+              <th>%</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of bp.metrics.byDifficulty; track row.id) {
+              <tr>
+                <td>{{ row.label }}</td>
+                <td>{{ row.attemptCount }}</td>
+                <td>{{ row.marks }}</td>
+                <td>{{ row.percent }}%</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </section>
+
+      <section class="card">
+        <h3>Weightage by Bloom's Objective</h3>
+        <table class="detail-table">
+          <thead>
+            <tr>
+              <th>Objective</th>
+              <th>Qs</th>
+              <th>Marks</th>
+              <th>%</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of bp.metrics.byBloom; track row.id) {
+              <tr>
+                <td>{{ row.label }}</td>
+                <td>{{ row.attemptCount }}</td>
+                <td>{{ row.marks }}</td>
+                <td>{{ row.percent }}%</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </section>
+    </div>
+  }
+</section>

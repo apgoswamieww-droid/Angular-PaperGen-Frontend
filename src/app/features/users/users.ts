@@ -10,7 +10,22 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { catchError, debounceTime, distinctUntilChanged, finalize, of, Subject } from 'rxjs';
+import {
+  catchError,
+  debounceTime,
+  distinctUntilChanged,
+  EMPTY,
+  expand,
+  finalize,
+  forkJoin,
+  map,
+  of,
+  reduce,
+  Subject,
+  type Observable,
+} from 'rxjs';
+import { MediumsService } from '../../core/api/mediums.service';
+import type { MediumRecord } from '../../core/api/mediums.types';
 import type { RoleOption } from '../../core/api/roles.types';
 import { RolesService } from '../../core/api/roles.service';
 import { SchoolUsersService } from '../../core/api/school-users.service';
@@ -22,9 +37,14 @@ import type {
   SchoolUserSortField,
   SchoolUserStatus,
 } from '../../core/api/school-users.types';
+import { StandardsService } from '../../core/api/standards.service';
+import type { StandardRecord } from '../../core/api/standards.types';
+import { SubjectsService } from '../../core/api/subjects.service';
+import type { SubjectRecord } from '../../core/api/subjects.types';
 import { AuthService } from '../../core/auth/auth.service';
 import { roleLabel as toRoleLabel } from '../../core/auth/session.utils';
 import { Icon } from '../../shared/icon/icon';
+import { StatusSwitch } from '../../shared/status-switch/status-switch';
 import { ToastService } from '../../shared/toast/toast.service';
 
 type RoleFilter = string;
@@ -39,7 +59,7 @@ const FALLBACK_ROLES: RoleOption[] = [
 
 @Component({
   selector: 'app-users',
-  imports: [RouterLink, Icon],
+  imports: [RouterLink, Icon, StatusSwitch],
   templateUrl: './users.html',
   styleUrl: './users.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -47,6 +67,9 @@ const FALLBACK_ROLES: RoleOption[] = [
 export class Users implements OnInit {
   private readonly schoolUsers = inject(SchoolUsersService);
   private readonly rolesApi = inject(RolesService);
+  private readonly mediumsApi = inject(MediumsService);
+  private readonly standardsApi = inject(StandardsService);
+  private readonly subjectsApi = inject(SubjectsService);
   private readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
@@ -76,6 +99,25 @@ export class Users implements OnInit {
   protected readonly result = signal<SchoolUsersPage | null>(null);
   protected readonly saved = signal(this.route.snapshot.queryParamMap.get('saved') === '1');
   protected readonly roleOptions = signal<RoleOption[]>(FALLBACK_ROLES);
+
+  protected readonly subjectFilterPanelOpen = signal(false);
+  protected readonly mastersLoading = signal(false);
+  protected readonly mastersError = signal<string | null>(null);
+  protected readonly mediums = signal<MediumRecord[]>([]);
+  protected readonly standards = signal<StandardRecord[]>([]);
+  protected readonly subjects = signal<SubjectRecord[]>([]);
+  protected readonly mediumFilter = signal('');
+  protected readonly standardFilter = signal('');
+  protected readonly subjectBusyId = signal<string | null>(null);
+
+  private mastersLoaded = false;
+
+  protected readonly visibleStandards = computed(() => {
+    const mediumId = this.mediumFilter();
+    const list = this.standards();
+
+    return mediumId === '' ? list : list.filter((std) => std.mediumId === mediumId);
+  });
 
   protected readonly rows = computed(() => this.result()?.items ?? []);
   protected readonly summary = computed(() => this.result()?.summary ?? null);
@@ -180,6 +222,8 @@ export class Users implements OnInit {
         search: this.query().trim(),
         role: role === 'all' ? '' : role,
         status: status === 'all' ? '' : status,
+        mediumId: this.studentScope() ? this.mediumFilter() || undefined : undefined,
+        standardId: this.studentScope() ? this.standardFilter() || undefined : undefined,
         page: this.page(),
         pageSize: this.pageSize(),
         sort: this.sort(),
@@ -203,6 +247,138 @@ export class Users implements OnInit {
     this.roleFilter.set(value as RoleFilter);
     this.page.set(1);
     this.load();
+  }
+
+  protected toggleSubjectFilterPanel(): void {
+    const next = !this.subjectFilterPanelOpen();
+    this.subjectFilterPanelOpen.set(next);
+
+    if (next && !this.mastersLoaded) {
+      this.loadStudentMasters();
+    }
+  }
+
+  protected onMediumFilterChange(mediumId: string): void {
+    this.mediumFilter.set(mediumId);
+
+    const currentStd = this.standards().find((std) => std.id === this.standardFilter());
+    if (mediumId !== '' && currentStd && currentStd.mediumId !== mediumId) {
+      this.standardFilter.set('');
+    }
+
+    this.page.set(1);
+    this.load();
+  }
+
+  protected onStandardFilterChange(standardId: string): void {
+    this.standardFilter.set(standardId);
+
+    const selectedStd = this.standards().find((std) => std.id === standardId);
+    if (selectedStd && this.mediumFilter() !== selectedStd.mediumId) {
+      this.mediumFilter.set(selectedStd.mediumId);
+    }
+
+    this.page.set(1);
+    this.load();
+  }
+
+  protected clearStudentFilters(): void {
+    if (this.mediumFilter() === '' && this.standardFilter() === '') {
+      return;
+    }
+
+    this.mediumFilter.set('');
+    this.standardFilter.set('');
+    this.page.set(1);
+    this.load();
+  }
+
+  protected standardLabel(standard: StandardRecord): string {
+    return standard.mediumName ? `${standard.name} (${standard.mediumName})` : standard.name;
+  }
+
+  protected subjectsForStudent(user: SchoolUserRecord): SubjectRecord[] {
+    const targetStandardId = user.studentProfile?.standardId || this.standardFilter();
+
+    if (targetStandardId) {
+      return this.subjects().filter((sub) => sub.standardId === targetStandardId);
+    }
+
+    const targetMediumId = user.studentProfile?.mediumId || this.mediumFilter();
+
+    if (targetMediumId) {
+      return this.subjects().filter((sub) => sub.mediumId === targetMediumId);
+    }
+
+    return [];
+  }
+
+  protected studentHasSubject(user: SchoolUserRecord, subjectId: string): boolean {
+    return user.studentProfile?.subjectIds?.includes(subjectId) ?? false;
+  }
+
+  protected toggleStudentSubject(
+    user: SchoolUserRecord,
+    subject: SubjectRecord,
+    checked: boolean,
+  ): void {
+    if (!this.canManage() || this.subjectBusyId() !== null) {
+      return;
+    }
+
+    const currentIds = new Set(user.studentProfile?.subjectIds ?? []);
+
+    if (checked) {
+      currentIds.add(subject.id);
+    } else {
+      currentIds.delete(subject.id);
+    }
+
+    this.subjectBusyId.set(user.id);
+    this.actionError.set(null);
+
+    this.schoolUsers
+      .updateSubjects(user.id, {
+        subjectIds: [...currentIds],
+        mediumId: user.studentProfile?.mediumId || this.mediumFilter() || subject.mediumId,
+        standardId: user.studentProfile?.standardId || this.standardFilter() || subject.standardId,
+      })
+      .pipe(
+        finalize(() => this.subjectBusyId.set(null)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: (updated) => {
+          this.result.update((current) =>
+            current === null
+              ? null
+              : {
+                  ...current,
+                  items: current.items.map((item) => (item.id === updated.id ? updated : item)),
+                },
+          );
+          this.toast.success(`Updated subjects for ${updated.name}.`);
+        },
+        error: (error: unknown) => {
+          const message = this.messageOf(error);
+          this.actionError.set(message);
+          this.toast.error(message);
+        },
+      });
+  }
+
+  protected studentInitials(name: string): string {
+    const parts = name.trim().split(/\s+/).filter(Boolean);
+
+    if (parts.length === 0) {
+      return 'ST';
+    }
+
+    if (parts.length === 1) {
+      return parts[0].slice(0, 2).toUpperCase();
+    }
+
+    return `${parts[0].slice(0, 1)}${parts[1].slice(0, 1)}`.toUpperCase();
   }
 
   protected setStatus(value: StatusFilter): void {
@@ -390,6 +566,53 @@ export class Users implements OnInit {
           month: 'short',
           year: 'numeric',
         });
+  }
+
+  private loadStudentMasters(): void {
+    this.mastersLoading.set(true);
+    this.mastersError.set(null);
+
+    forkJoin({
+      mediums: this.fetchAllMasters((page, pageSize) =>
+        this.mediumsApi.list({ status: 'active', page, pageSize, sort: 'name', dir: 'asc' }),
+      ),
+      standards: this.fetchAllMasters((page, pageSize) =>
+        this.standardsApi.list({ status: 'active', page, pageSize, sort: 'order', dir: 'asc' }),
+      ),
+      subjects: this.fetchAllMasters((page, pageSize) =>
+        this.subjectsApi.list({ status: 'active', page, pageSize, sort: 'order', dir: 'asc' }),
+      ),
+    })
+      .pipe(
+        finalize(() => this.mastersLoading.set(false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: ({ mediums, standards, subjects }) => {
+          this.mastersLoaded = true;
+          this.mediums.set(mediums);
+          this.standards.set(standards);
+          this.subjects.set(subjects);
+        },
+        error: (error: unknown) => this.mastersError.set(this.messageOf(error)),
+      });
+  }
+
+  private fetchAllMasters<T>(
+    loader: (page: number, pageSize: number) => Observable<{ items: T[]; total: number }>,
+  ): Observable<T[]> {
+    const pageSize = 50;
+
+    return loader(1, pageSize).pipe(
+      expand((pageData, index) => {
+        const nextPage = index + 2;
+        const fetched = (index + 1) * pageSize;
+
+        return fetched < pageData.total ? loader(nextPage, pageSize) : EMPTY;
+      }),
+      map((pageData) => pageData.items),
+      reduce((all, items) => [...all, ...items], [] as T[]),
+    );
   }
 
   private messageOf(error: unknown): string {

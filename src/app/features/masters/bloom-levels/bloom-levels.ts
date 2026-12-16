@@ -21,6 +21,7 @@ import type {
 import { AuthService } from '../../../core/auth/auth.service';
 import { requiredValidator } from '../../../shared/forms/validators';
 import { Icon } from '../../../shared/icon/icon';
+import { StatusSwitch } from '../../../shared/status-switch/status-switch';
 import { ToastService } from '../../../shared/toast/toast.service';
 import { TooltipDirective } from '../../../shared/tooltip/tooltip';
 
@@ -31,7 +32,7 @@ const ORDER_MAX = 100;
 
 @Component({
   selector: 'app-bloom-levels',
-  imports: [ReactiveFormsModule, RouterLink, Icon, TooltipDirective],
+  imports: [ReactiveFormsModule, RouterLink, Icon, StatusSwitch, TooltipDirective],
   templateUrl: './bloom-levels.html',
   styleUrl: './bloom-levels.css',
   changeDetection: ChangeDetectionStrategy.OnPush,

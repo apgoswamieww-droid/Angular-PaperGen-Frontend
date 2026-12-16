@@ -247,21 +247,18 @@
                 <td>{{ examType.order }}</td>
                 <td>
                   @if (canManage() && examType.deletedAt === null) {
-                    <button
-                      type="button"
-                      [class]="'pill pill--button pill--' + examType.status"
+                    <app-status-switch
+                      [checked]="examType.status === 'active'"
                       [disabled]="busyId() === examType.id"
-                      [attr.data-action]="examType.status === 'active' ? 'deactivate' : 'activate'"
-                      [attr.aria-label]="
+                      [actionName]="examType.status === 'active' ? 'deactivate' : 'activate'"
+                      [ariaLabel]="
                         examType.status === 'active' ? 'Deactivate exam type' : 'Activate exam type'
                       "
-                      [pgTooltip]="
+                      [tooltip]="
                         examType.status === 'active' ? 'Click to deactivate' : 'Click to activate'
                       "
-                      (click)="toggleStatus(examType)"
-                    >
-                      {{ examType.status }}
-                    </button>
+                      (toggled)="toggleStatus(examType)"
+                    />
                   } @else {
                     <span [class]="'pill pill--' + examType.status">{{ examType.status }}</span>
                   }

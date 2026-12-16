@@ -280,21 +280,18 @@
                 <td>{{ topic.order }}</td>
                 <td>
                   @if (canManage() && topic.deletedAt === null) {
-                    <button
-                      type="button"
-                      [class]="'pill pill--button pill--' + topic.status"
+                    <app-status-switch
+                      [checked]="topic.status === 'active'"
                       [disabled]="busyId() === topic.id"
-                      [attr.data-action]="topic.status === 'active' ? 'deactivate' : 'activate'"
-                      [attr.aria-label]="
+                      [actionName]="topic.status === 'active' ? 'deactivate' : 'activate'"
+                      [ariaLabel]="
                         topic.status === 'active' ? 'Deactivate topic' : 'Activate topic'
                       "
-                      [pgTooltip]="
+                      [tooltip]="
                         topic.status === 'active' ? 'Click to deactivate' : 'Click to activate'
                       "
-                      (click)="toggleStatus(topic)"
-                    >
-                      {{ topic.status }}
-                    </button>
+                      (toggled)="toggleStatus(topic)"
+                    />
                   } @else {
                     <span [class]="'pill pill--' + topic.status">{{ topic.status }}</span>
                   }

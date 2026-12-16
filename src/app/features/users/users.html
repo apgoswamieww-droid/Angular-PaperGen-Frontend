@@ -4,23 +4,37 @@
       <h1>{{ heading() }}</h1>
       <p>{{ subtitle() }}</p>
     </div>
-    @if (canManage()) {
+    @if (canManage() || studentScope()) {
       <div class="page__actions">
         @if (studentScope()) {
-          <a class="btn-ghost" routerLink="/users/students/import" data-testid="import-students">
-            <app-icon name="upload" />
-            Bulk import
+          <button
+            type="button"
+            class="btn-ghost"
+            [class.is-active]="subjectFilterPanelOpen()"
+            data-testid="toggle-subject-filters"
+            (click)="toggleSubjectFilterPanel()"
+          >
+            <app-icon name="book-open" />
+            {{ subjectFilterPanelOpen() ? 'Hide filters & subjects' : 'Filter & assign subjects' }}
+          </button>
+          @if (canManage()) {
+            <a class="btn-ghost" routerLink="/users/students/import" data-testid="import-students">
+              <app-icon name="upload" />
+              Bulk import
+            </a>
+          }
+        }
+        @if (canManage()) {
+          <a
+            class="btn-primary"
+            [routerLink]="['/users/new']"
+            [queryParams]="addUserQuery()"
+            data-testid="add-user"
+          >
+            <app-icon name="user-plus" />
+            {{ addLabel() }}
           </a>
         }
-        <a
-          class="btn-primary"
-          [routerLink]="['/users/new']"
-          [queryParams]="addUserQuery()"
-          data-testid="add-user"
-        >
-          <app-icon name="user-plus" />
-          {{ addLabel() }}
-        </a>
       </div>
     }
   </header>
@@ -147,6 +161,57 @@
       </div>
     </div>
 
+    @if (studentScope() && subjectFilterPanelOpen()) {
+      <div class="student-filters" data-testid="student-subject-filters">
+        @if (mastersLoading()) {
+          <span class="student-filters__hint" role="status">
+            Loading mediums, standards and subjects&hellip;
+          </span>
+        } @else if (mastersError(); as mastersErr) {
+          <span class="field__error">{{ mastersErr }}</span>
+        } @else {
+          <label class="select">
+            <span class="student-filters__label">Medium</span>
+            <select
+              data-testid="student-medium-filter"
+              [value]="mediumFilter()"
+              (change)="onMediumFilterChange($any($event.target).value)"
+            >
+              <option value="">All mediums</option>
+              @for (medium of mediums(); track medium.id) {
+                <option [value]="medium.id">{{ medium.name }}</option>
+              }
+            </select>
+          </label>
+
+          <label class="select">
+            <span class="student-filters__label">Standard</span>
+            <select
+              data-testid="student-standard-filter"
+              [value]="standardFilter()"
+              (change)="onStandardFilterChange($any($event.target).value)"
+            >
+              <option value="">All standards</option>
+              @for (standard of visibleStandards(); track standard.id) {
+                <option [value]="standard.id">{{ standardLabel(standard) }}</option>
+              }
+            </select>
+          </label>
+
+          @if (mediumFilter() || standardFilter()) {
+            <button
+              type="button"
+              class="btn-ghost"
+              data-testid="clear-student-filters"
+              (click)="clearStudentFilters()"
+            >
+              Clear filters
+            </button>
+          }
+        }
+      </div>
+    }
+
     @if (loading()) {
       <div class="state" role="status">
         <span class="spinner" aria-hidden="true"></span>
@@ -175,6 +240,9 @@
                   }
                 </button>
               </th>
+              @if (studentScope() && subjectFilterPanelOpen()) {
+                <th>Subjects</th>
+              }
               <th>Role</th>
               <th>Phone</th>
               <th>Status</th>
@@ -205,9 +273,52 @@
             @for (user of rows(); track user.id) {
               <tr [attr.data-user]="user.email">
                 <td>
-                  <span class="name-cell">{{ user.name }}</span>
-                  <span class="sub-cell">{{ user.email }}</span>
+                  <div class="user-cell">
+                    @if (studentScope() || user.studentProfile?.profilePicture) {
+                      <span class="student-avatar" aria-hidden="true">
+                        @if (user.studentProfile?.profilePicture; as photo) {
+                          <img class="student-avatar__img" [src]="photo" [alt]="user.name" />
+                        } @else {
+                          <span class="student-avatar__initials">{{
+                            studentInitials(user.name)
+                          }}</span>
+                        }
+                      </span>
+                    }
+                    <div class="user-cell__meta">
+                      <span class="name-cell">{{ user.name }}</span>
+                      <span class="sub-cell">{{ user.email || 'No email' }}</span>
+                    </div>
+                  </div>
                 </td>
+                @if (studentScope() && subjectFilterPanelOpen()) {
+                  <td class="subjects-cell">
+                    @if (subjectsForStudent(user); as studentSubjects) {
+                      @if (studentSubjects.length > 0) {
+                        <div class="subject-checks" [attr.data-student-subjects]="user.id">
+                          @for (subject of studentSubjects; track subject.id) {
+                            <label class="subject-check">
+                              <input
+                                type="checkbox"
+                                [checked]="studentHasSubject(user, subject.id)"
+                                [disabled]="!canManage() || subjectBusyId() === user.id"
+                                [attr.data-student-subject]="user.id + ':' + subject.id"
+                                (change)="
+                                  toggleStudentSubject(user, subject, $any($event.target).checked)
+                                "
+                              />
+                              <span>{{ subject.name }}</span>
+                            </label>
+                          }
+                        </div>
+                      } @else {
+                        <span class="sub-cell">
+                          Select a Standard above or assign a Standard to this student.
+                        </span>
+                      }
+                    }
+                  </td>
+                }
                 <td>
                   <span [class]="'role-badge role-badge--' + user.role">
                     {{ roleLabel(user.role) }}
@@ -215,7 +326,20 @@
                 </td>
                 <td>{{ user.phone || '—' }}</td>
                 <td>
-                  <span [class]="'pill pill--' + user.status">{{ user.status }}</span>
+                  @if (canManage() && !isSelf(user)) {
+                    <app-status-switch
+                      [checked]="user.status === 'active'"
+                      [disabled]="busyId() === user.id"
+                      [actionName]="user.status === 'active' ? 'suspend' : 'activate'"
+                      [ariaLabel]="user.status === 'active' ? 'Suspend user' : 'Activate user'"
+                      [tooltip]="
+                        user.status === 'active' ? 'Click to suspend' : 'Click to activate'
+                      "
+                      (toggled)="toggleStatus(user)"
+                    />
+                  } @else {
+                    <span [class]="'pill pill--' + user.status">{{ user.status }}</span>
+                  }
                 </td>
                 <td>{{ idLabel(user.lastLoginAt) }}</td>
                 <td>{{ idLabel(user.createdAt) }}</td>
@@ -260,15 +384,6 @@
                         }
                       </button>
                       @if (!isSelf(user)) {
-                        <button
-                          type="button"
-                          class="btn-ghost"
-                          [disabled]="busyId() === user.id"
-                          [attr.data-action]="user.status === 'active' ? 'suspend' : 'activate'"
-                          (click)="toggleStatus(user)"
-                        >
-                          {{ user.status === 'active' ? 'Suspend' : 'Activate' }}
-                        </button>
                         <button
                           type="button"
                           class="btn-ghost btn-ghost--danger"

@@ -1,0 +1,825 @@
+<section class="studio-page">
+  <div class="studio-toolbar no-print">
+    <div class="toolbar-left">
+      <a class="back-link" routerLink="/papers">
+        <app-icon name="arrow-right" />
+        My Papers
+      </a>
+      @if (paper(); as p) {
+        <div class="title-wrap">
+          <h1>{{ p.title }}</h1>
+          <span class="status-pill" [attr.data-status]="p.status">{{ p.status }}</span>
+          <span class="code-pill">{{ p.paperCode }}</span>
+          <span class="track-pill">{{ trackLabels[p.examBoardOrTrack] }}</span>
+        </div>
+      }
+    </div>
+
+    @if (paper(); as p) {
+      <div class="toolbar-actions">
+        @if (p.sets.length > 1) {
+          <div class="set-switcher" role="group" aria-label="Paper Set">
+            @for (s of p.sets; track s.setCode) {
+              <button
+                type="button"
+                [class.is-active]="activeSetCode() === s.setCode"
+                (click)="activeSetCode.set(s.setCode)"
+              >
+                Set {{ s.setCode }}
+              </button>
+            }
+          </div>
+        }
+
+        @if (canManage() && p.status === 'draft') {
+          <button
+            type="button"
+            class="btn-ghost"
+            [disabled]="busy()"
+            (click)="
+              togglePaperLayout(p.paperLayout === 'two_column' ? 'single_column' : 'two_column')
+            "
+          >
+            {{ p.paperLayout === 'two_column' ? 'Switch to 1-Column' : 'Switch to 2-Column' }}
+          </button>
+
+          @if (p.languageMode === 'bilingual') {
+            <button
+              type="button"
+              class="btn-ghost"
+              [disabled]="busy()"
+              (click)="
+                toggleBilingualLayout(p.bilingualLayout === 'stacked' ? 'side_by_side' : 'stacked')
+              "
+            >
+              {{ p.bilingualLayout === 'stacked' ? 'Side-by-Side EN|GU' : 'Stacked EN/GU' }}
+            </button>
+          }
+
+          <button type="button" class="btn-ghost" [disabled]="busy()" (click)="regenerateAll()">
+            <app-icon name="rotate-cw" />
+            Regenerate
+          </button>
+
+          <button
+            type="button"
+            class="btn-primary"
+            data-testid="finalize-paper-btn"
+            [disabled]="busy()"
+            (click)="finalizePaper()"
+          >
+            <app-icon name="check" />
+            Finalize &amp; Lock
+          </button>
+        } @else if (canManage()) {
+          <button type="button" class="btn-ghost" [disabled]="busy()" (click)="duplicatePaper()">
+            <app-icon name="layers" />
+            Duplicate as Draft
+          </button>
+        }
+
+        <button
+          type="button"
+          class="btn-ghost"
+          data-testid="print-paper-btn"
+          (click)="printCurrentTab()"
+        >
+          <app-icon name="file-text" />
+          Print
+        </button>
+
+        <button
+          type="button"
+          class="btn-primary"
+          data-testid="download-pdf-btn"
+          [disabled]="exportingPdf()"
+          (click)="downloadPdf()"
+        >
+          <app-icon name="download" />
+          {{ exportingPdf() ? 'Preparing PDF…' : 'Download PDF' }}
+        </button>
+      </div>
+    }
+  </div>
+
+  @if (loading()) {
+    <section class="card"><p>Loading generated paper…</p></section>
+  } @else if (error(); as err) {
+    <section class="card">
+      <p class="action-error">{{ err }}</p>
+    </section>
+  } @else if (paper(); as p) {
+    @if (p.assemblyWarnings.length > 0) {
+      <div class="warn-banner no-print">
+        @for (w of p.assemblyWarnings; track w) {
+          <p>{{ w }}</p>
+        }
+      </div>
+    }
+
+    <nav class="studio-tabs no-print" aria-label="Paper output tabs">
+      <button
+        type="button"
+        [class.is-active]="activeTab() === 'paper'"
+        (click)="activeTab.set('paper')"
+      >
+        Question Paper
+      </button>
+      <button
+        type="button"
+        [class.is-active]="activeTab() === 'answer_key'"
+        (click)="activeTab.set('answer_key')"
+      >
+        Answer Key
+      </button>
+      <button
+        type="button"
+        [class.is-active]="activeTab() === 'solutions'"
+        (click)="activeTab.set('solutions')"
+      >
+        Solutions Sheet
+      </button>
+      <button
+        type="button"
+        [class.is-active]="activeTab() === 'omr'"
+        (click)="activeTab.set('omr')"
+      >
+        OMR Sheet ({{ omrItems().length }})
+      </button>
+    </nav>
+
+    @if (canManage() && p.status === 'draft') {
+      <div class="a4-preview-hint no-print">
+        <app-icon name="file-text" />
+        <span>
+          A4 Page-Wise Preview (matches downloaded PDF 1:1). Hover any question for Quick Swap, Pick
+          Replacement, or Options Layout.
+        </span>
+      </div>
+    }
+
+    <ng-template #sheetHeaderTpl>
+      <header class="sheet-header">
+        <div class="sheet-brand">
+          @if (p.headerConfig.showLogo && p.schoolBranding.logo) {
+            <img
+              class="school-logo"
+              [src]="p.schoolBranding.logo"
+              alt="School Logo"
+              (load)="onMeasureAssetLoad()"
+            />
+          }
+          <div class="school-meta">
+            <h2>{{ p.headerConfig.schoolName || p.schoolBranding.name }}</h2>
+            @if (p.headerConfig.subtitle) {
+              <p class="sheet-sub">{{ p.headerConfig.subtitle }}</p>
+            }
+            @if (p.schoolBranding.address) {
+              <p class="sheet-addr">{{ p.schoolBranding.address }}</p>
+            }
+          </div>
+          @if (p.sets.length > 1) {
+            <div class="set-badge-box">SET {{ activeSetCode() }}</div>
+          }
+        </div>
+
+        <div class="sheet-meta-bar">
+          <span><strong>Exam:</strong> {{ p.examTypeName }}</span>
+          <span><strong>Standard:</strong> {{ p.standardName }} ({{ p.mediumName }})</span>
+          <span><strong>Subject:</strong> {{ p.subjectName }}</span>
+          <span><strong>Time:</strong> {{ p.durationMinutes }} Mins</span>
+          <span><strong>Max Marks:</strong> {{ p.totalMarks }}</span>
+          @if (p.headerConfig.showExamDate && p.examDate) {
+            <span><strong>Date:</strong> {{ p.examDate | date: 'mediumDate' }}</span>
+          }
+          @if (p.batchOrShift) {
+            <span><strong>Batch:</strong> {{ p.batchOrShift }}</span>
+          }
+        </div>
+
+        @if (activeTab() === 'paper' && p.headerConfig.showStudentMetaBox) {
+          <div class="student-strip">
+            <span>Student Name: ______________________________</span>
+            <span>Roll No.: ______________</span>
+            <span>Signature: ______________</span>
+          </div>
+        }
+      </header>
+    </ng-template>
+
+    <ng-template #sectionHeadTpl let-section>
+      <div class="paper-section__head">
+        <h3>
+          {{ section.title }}
+          @if (section.subjectName) {
+            <small>({{ section.subjectName }})</small>
+          }
+        </h3>
+        @if (section.instructions) {
+          <p class="sec-note">{{ section.instructions }}</p>
+        }
+      </div>
+    </ng-template>
+
+    <ng-template #questionBlockTpl let-item let-canEdit="canEdit">
+      <div
+        class="q-block"
+        [class.is-editable]="canEdit"
+        [class.is-custom-open]="canEdit && editingCustomSlotId() === item.slotId"
+        data-testid="paper-question-item"
+      >
+        @if (canEdit) {
+          <div class="q-edit-tools no-print">
+            <button
+              type="button"
+              class="tool-btn"
+              [disabled]="busy()"
+              (click)="autoSwap(item.slotId)"
+            >
+              Quick Swap
+            </button>
+            <button
+              type="button"
+              class="tool-btn"
+              [disabled]="busy()"
+              (click)="openSwapModal(item.raw)"
+            >
+              Pick Replacement
+            </button>
+            @if (item.hasOptions) {
+              <select
+                class="tool-select"
+                data-testid="options-layout-select"
+                [attr.aria-label]="'Options layout for question ' + item.displayNumber"
+                [disabled]="busy()"
+                [value]="configuredOptionLayout(item.raw)"
+                (change)="onOptionsLayoutSelect(item.raw, $any($event.target).value)"
+              >
+                @for (mode of optionLayoutModes; track mode.value) {
+                  <option [value]="mode.value">Options: {{ mode.label }}</option>
+                }
+              </select>
+              @if (
+                (item.raw.optionsLayout ?? 'auto') === 'custom' &&
+                editingCustomSlotId() !== item.slotId
+              ) {
+                <button
+                  type="button"
+                  class="tool-btn"
+                  data-testid="edit-custom-layout-btn"
+                  [disabled]="busy()"
+                  (click)="openCustomOptionsLayout(item.raw)"
+                >
+                  Customize
+                </button>
+              }
+            }
+          </div>
+
+          @if (editingCustomSlotId() === item.slotId) {
+            <div class="custom-layout-bar no-print" data-testid="custom-layout-bar">
+              <div class="cl-field">
+                <span>Cols</span>
+                <div class="cl-cols">
+                  @for (col of [1, 2, 3, 4]; track col) {
+                    <button
+                      type="button"
+                      class="cl-col-btn"
+                      [class.is-active]="customLayoutDraft().columns === col"
+                      (click)="patchCustomLayout({ columns: col })"
+                    >
+                      {{ col }}
+                    </button>
+                  }
+                </div>
+              </div>
+              <label class="cl-field">
+                <span>Col Gap</span>
+                <input
+                  type="number"
+                  min="0"
+                  max="48"
+                  step="2"
+                  [value]="customLayoutDraft().columnGap"
+                  (input)="patchCustomGap('columnGap', $any($event.target).value)"
+                />
+              </label>
+              <label class="cl-field">
+                <span>Row Gap</span>
+                <input
+                  type="number"
+                  min="0"
+                  max="32"
+                  step="2"
+                  [value]="customLayoutDraft().rowGap"
+                  (input)="patchCustomGap('rowGap', $any($event.target).value)"
+                />
+              </label>
+              <div class="cl-actions">
+                <button
+                  type="button"
+                  class="tool-btn tool-btn--primary"
+                  data-testid="save-custom-layout-btn"
+                  [disabled]="busy()"
+                  (click)="saveCustomOptionsLayout(item.slotId)"
+                >
+                  Apply
+                </button>
+                <button
+                  type="button"
+                  class="tool-btn"
+                  [disabled]="busy()"
+                  (click)="cancelCustomOptionsLayout()"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          }
+        }
+
+        <div class="q-row">
+          <span class="q-num">{{ item.displayNumber }}.</span>
+          <div
+            class="q-content"
+            [class.is-side-by-side]="
+              p.languageMode === 'bilingual' &&
+              p.bilingualLayout === 'side_by_side' &&
+              item.raw.secondary
+            "
+          >
+            <div class="lang-col">
+              <app-math-content [content]="item.raw.text" align="left" />
+              @if (item.displayOptions.length > 0) {
+                <div
+                  class="opts-grid"
+                  [attr.data-options-layout]="effectiveOptionMode(item, item.autoOptionMode)"
+                  [style.grid-template-columns]="customOptionGridTemplate(item.raw)"
+                  [style.column-gap.px]="customOptionGap(item.raw, 'columnGap')"
+                  [style.row-gap.px]="customOptionGap(item.raw, 'rowGap')"
+                >
+                  @for (opt of item.displayOptions; track opt.key) {
+                    <div class="opt-item">
+                      <strong>({{ opt.key }})</strong>
+                      <app-math-content [content]="opt.text" align="left" />
+                    </div>
+                  }
+                </div>
+              }
+            </div>
+
+            @if (p.languageMode === 'bilingual' && item.raw.secondary; as secQ) {
+              <div class="lang-col is-secondary">
+                <app-math-content [content]="secQ.text" align="left" />
+                @if (item.secondaryDisplayOptions.length > 0) {
+                  <div
+                    class="opts-grid"
+                    [attr.data-options-layout]="
+                      effectiveOptionMode(item, item.secondaryAutoOptionMode)
+                    "
+                    [style.grid-template-columns]="customOptionGridTemplate(item.raw)"
+                    [style.column-gap.px]="customOptionGap(item.raw, 'columnGap')"
+                    [style.row-gap.px]="customOptionGap(item.raw, 'rowGap')"
+                  >
+                    @for (opt of item.secondaryDisplayOptions; track opt.key) {
+                      <div class="opt-item">
+                        <strong>({{ opt.key }})</strong>
+                        <app-math-content [content]="opt.text" align="left" />
+                      </div>
+                    }
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        </div>
+
+        @if (item.raw.orAlternative; as alt) {
+          <div class="or-divider">&mdash; OR / અથવા &mdash;</div>
+          <div class="q-content q-content--or">
+            <div class="lang-col">
+              <app-math-content [content]="alt.text" align="left" />
+              @if (alt.options.length > 0) {
+                <div
+                  class="opts-grid"
+                  [attr.data-options-layout]="effectiveOptionMode(item, item.orAutoOptionMode)"
+                  [style.grid-template-columns]="customOptionGridTemplate(item.raw)"
+                  [style.column-gap.px]="customOptionGap(item.raw, 'columnGap')"
+                  [style.row-gap.px]="customOptionGap(item.raw, 'rowGap')"
+                >
+                  @for (opt of alt.options; track opt.key) {
+                    <div class="opt-item">
+                      <strong>({{ opt.key }})</strong>
+                      <app-math-content [content]="opt.text" align="left" />
+                    </div>
+                  }
+                </div>
+              }
+            </div>
+            @if (p.languageMode === 'bilingual' && alt.secondary; as altSec) {
+              <div class="lang-col is-secondary">
+                <app-math-content [content]="altSec.text" align="left" />
+              </div>
+            }
+          </div>
+        }
+      </div>
+    </ng-template>
+
+    <ng-template #solutionBlockTpl let-item>
+      <div class="sol-block">
+        <div class="sol-head">
+          <strong>{{ item.displayNumber }}.</strong>
+          <span>Answer: <app-math-content [content]="item.correctDisplayAnswer" /></span>
+        </div>
+        @if (item.raw.explanation) {
+          <p class="sol-body">
+            <app-math-content [content]="item.raw.explanation" align="left" />
+          </p>
+        }
+        @if (p.languageMode === 'bilingual' && item.raw.secondary?.explanation) {
+          <p class="sol-body muted">
+            <app-math-content [content]="item.raw.secondary!.explanation" align="left" />
+          </p>
+        }
+      </div>
+    </ng-template>
+
+    <!-- Hidden measurement stage at exact A4 inner box dimensions (182mm / 88.5mm) -->
+    <div class="a4-measure-stage no-print" aria-hidden="true" #measureStage>
+      <div class="a4-measure-page-height" data-measure="page-height"></div>
+      <div class="a4-measure-box">
+        <div data-measure="header">
+          <ng-container [ngTemplateOutlet]="sheetHeaderTpl" />
+        </div>
+
+        @if (activeTab() === 'paper') {
+          @if (p.instructions.length > 0) {
+            <section class="sheet-instructions" data-measure="instructions">
+              <strong>General Instructions:</strong>
+              <ol>
+                @for (inst of p.instructions; track $index) {
+                  <li>{{ inst }}</li>
+                }
+              </ol>
+            </section>
+          }
+
+          <div class="a4-measure-cols" [class.is-two-column]="p.paperLayout === 'two_column'">
+            @for (secWrap of renderedSections(); track secWrap.section.order) {
+              <div [attr.data-measure-sec]="secWrap.section.order">
+                <ng-container
+                  [ngTemplateOutlet]="sectionHeadTpl"
+                  [ngTemplateOutletContext]="{ $implicit: secWrap.section }"
+                />
+              </div>
+              @for (item of secWrap.items; track item.slotId) {
+                <div [attr.data-measure-slot]="item.slotId">
+                  <ng-container
+                    [ngTemplateOutlet]="questionBlockTpl"
+                    [ngTemplateOutletContext]="{ $implicit: item, canEdit: false }"
+                  />
+                </div>
+              }
+            }
+          </div>
+        } @else if (activeTab() === 'answer_key') {
+          <h3 class="ak-title" data-measure="ak-title">
+            Official Answer Key &mdash; Set {{ activeSetCode() }}
+          </h3>
+          <table class="answer-key-table">
+            <thead data-measure="ak-thead">
+              <tr>
+                @for (colIdx of answerKeyTable().colIndexes; track colIdx) {
+                  <th>No.</th>
+                  <th>Ans</th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of answerKeyTable().rows; track $index) {
+                <tr data-measure-ak-row>
+                  @for (cell of row; track $index) {
+                    @if (cell; as item) {
+                      <td class="ak-num">{{ item.displayNumber }}</td>
+                      <td class="ak-ans">{{ item.answerKeyValue }}</td>
+                    } @else {
+                      <td class="ak-num is-empty"></td>
+                      <td class="ak-ans is-empty"></td>
+                    }
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        } @else if (activeTab() === 'solutions') {
+          <h3 class="sol-title" data-measure="sol-title">
+            Detailed Solutions &amp; Marking Scheme &mdash; Set {{ activeSetCode() }}
+          </h3>
+          @for (item of allRenderedItems(); track item.slotId) {
+            <div [attr.data-measure-sol]="item.slotId">
+              <ng-container
+                [ngTemplateOutlet]="solutionBlockTpl"
+                [ngTemplateOutletContext]="{ $implicit: item }"
+              />
+            </div>
+          }
+        }
+      </div>
+    </div>
+
+    <div class="a4-pages-stage" #pdfPagesRoot>
+      @if (activeTab() === 'paper') {
+        @for (page of paperPages(); track page.pageIndex) {
+          <div class="a4-page-meta no-print">
+            Page {{ page.pageIndex + 1 }} of {{ paperPages().length }}
+          </div>
+          <article class="a4-page paper-sheet" data-testid="a4-page">
+            <div class="a4-page-frame print-page-frame">
+              @if (p.headerConfig.watermarkText) {
+                <div class="sheet-watermark" aria-hidden="true">
+                  {{ p.headerConfig.watermarkText }}
+                </div>
+              }
+
+              @if (page.pageIndex === 0) {
+                <ng-container [ngTemplateOutlet]="sheetHeaderTpl" />
+                @if (p.instructions.length > 0) {
+                  <section class="sheet-instructions">
+                    <strong>General Instructions:</strong>
+                    <ol>
+                      @for (inst of p.instructions; track $index) {
+                        <li>{{ inst }}</li>
+                      }
+                    </ol>
+                  </section>
+                }
+              }
+
+              <div
+                class="questions-body"
+                [class.is-two-column]="p.paperLayout === 'two_column'"
+                [class.a4-cols-2]="p.paperLayout === 'two_column'"
+                [class.a4-cols-1]="p.paperLayout !== 'two_column'"
+              >
+                @for (col of page.columns; track $index) {
+                  <div class="a4-col">
+                    @for (entry of col; track entry.item.slotId) {
+                      @if (entry.showHead) {
+                        <ng-container
+                          [ngTemplateOutlet]="sectionHeadTpl"
+                          [ngTemplateOutletContext]="{ $implicit: entry.section }"
+                        />
+                      }
+                      <ng-container
+                        [ngTemplateOutlet]="questionBlockTpl"
+                        [ngTemplateOutletContext]="{
+                          $implicit: entry.item,
+                          canEdit: canManage() && p.status === 'draft',
+                        }"
+                      />
+                    }
+                  </div>
+                }
+              </div>
+            </div>
+          </article>
+        }
+      } @else if (activeTab() === 'answer_key') {
+        @for (akRows of answerKeyPages(); track $index) {
+          <div class="a4-page-meta no-print">
+            Page {{ $index + 1 }} of {{ answerKeyPages().length }}
+          </div>
+          <article class="a4-page paper-sheet" data-testid="a4-page">
+            <div class="a4-page-frame print-page-frame">
+              @if (p.headerConfig.watermarkText) {
+                <div class="sheet-watermark" aria-hidden="true">
+                  {{ p.headerConfig.watermarkText }}
+                </div>
+              }
+              @if ($index === 0) {
+                <ng-container [ngTemplateOutlet]="sheetHeaderTpl" />
+                <h3 class="ak-title">Official Answer Key &mdash; Set {{ activeSetCode() }}</h3>
+              }
+              <section class="answer-key-section">
+                <table class="answer-key-table" data-testid="answer-key-table">
+                  <thead>
+                    <tr>
+                      @for (colIdx of answerKeyTable().colIndexes; track colIdx) {
+                        <th>No.</th>
+                        <th>Ans</th>
+                      }
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (row of akRows; track $index) {
+                      <tr>
+                        @for (cell of row; track $index) {
+                          @if (cell; as item) {
+                            <td class="ak-num">{{ item.displayNumber }}</td>
+                            <td class="ak-ans">{{ item.answerKeyValue }}</td>
+                          } @else {
+                            <td class="ak-num is-empty"></td>
+                            <td class="ak-ans is-empty"></td>
+                          }
+                        }
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </section>
+            </div>
+          </article>
+        }
+      } @else if (activeTab() === 'solutions') {
+        @for (solItems of solutionPages(); track $index) {
+          <div class="a4-page-meta no-print">
+            Page {{ $index + 1 }} of {{ solutionPages().length }}
+          </div>
+          <article class="a4-page paper-sheet" data-testid="a4-page">
+            <div class="a4-page-frame print-page-frame">
+              @if (p.headerConfig.watermarkText) {
+                <div class="sheet-watermark" aria-hidden="true">
+                  {{ p.headerConfig.watermarkText }}
+                </div>
+              }
+              @if ($index === 0) {
+                <ng-container [ngTemplateOutlet]="sheetHeaderTpl" />
+                <h3 class="sol-title">
+                  Detailed Solutions &amp; Marking Scheme &mdash; Set {{ activeSetCode() }}
+                </h3>
+              }
+              <section class="solutions-section">
+                @for (item of solItems; track item.slotId) {
+                  <ng-container
+                    [ngTemplateOutlet]="solutionBlockTpl"
+                    [ngTemplateOutletContext]="{ $implicit: item }"
+                  />
+                }
+              </section>
+            </div>
+          </article>
+        }
+      } @else {
+        <div class="a4-page-meta no-print">Page 1 of 1</div>
+        <article class="a4-page paper-sheet is-omr-mode" data-testid="a4-page">
+          <div class="a4-page-frame print-page-frame">
+            @if (p.headerConfig.watermarkText) {
+              <div class="sheet-watermark" aria-hidden="true">
+                {{ p.headerConfig.watermarkText }}
+              </div>
+            }
+            <ng-container [ngTemplateOutlet]="sheetHeaderTpl" />
+            <section
+              class="omr-section"
+              data-testid="omr-sheet"
+              [attr.data-omr-density]="omrLayout().density"
+              [style.--omr-cols]="omrLayout().columns"
+            >
+              <span class="omr-corner omr-corner--tl" aria-hidden="true"></span>
+              <span class="omr-corner omr-corner--tr" aria-hidden="true"></span>
+              <span class="omr-corner omr-corner--bl" aria-hidden="true"></span>
+              <span class="omr-corner omr-corner--br" aria-hidden="true"></span>
+
+              <div class="omr-head">
+                <div>
+                  <h3>OMR Response Sheet &mdash; {{ p.paperCode }}</h3>
+                  <p>
+                    Darken ONLY ONE circle completely using black/blue ballpoint pen. Keep corners
+                    clear for mobile scanning.
+                  </p>
+                </div>
+                <div class="omr-sample">
+                  <span class="omr-sample__ok"><span class="bubble is-filled"></span> Correct</span>
+                  <span class="omr-sample__bad">Wrong: &#x2713; &times; &#x25CB;</span>
+                </div>
+              </div>
+
+              <div class="omr-candidate-band">
+                <div class="omr-fields">
+                  <div class="omr-field-box">
+                    <span class="omr-field-label">Full Name (Block Letters)</span>
+                    <div class="omr-write-line"></div>
+                  </div>
+                  <div class="omr-fields-row">
+                    <div class="omr-field-box">
+                      <span class="omr-field-label">Class / Standard</span>
+                      <div class="omr-write-line"></div>
+                    </div>
+                    <div class="omr-field-box">
+                      <span class="omr-field-label">Division / Batch</span>
+                      <div class="omr-write-line"></div>
+                    </div>
+                    <div class="omr-field-box">
+                      <span class="omr-field-label">Date</span>
+                      <div class="omr-write-line"></div>
+                    </div>
+                  </div>
+                  <div class="omr-set-box">
+                    <span class="omr-field-label">Question Paper Set</span>
+                    <div class="omr-set-bubbles">
+                      @for (code of omrSetCodes; track code) {
+                        <span class="bubble" [class.is-filled]="activeSetCode() === code">
+                          {{ code }}
+                        </span>
+                      }
+                    </div>
+                  </div>
+                </div>
+
+                <div class="omr-roll-card">
+                  <span class="omr-field-label">Roll Number (Write &amp; Darken)</span>
+                  <div class="omr-roll-grid" data-testid="omr-roll-grid">
+                    @for (col of rollDigitColumns; track col) {
+                      <div class="omr-roll-col">
+                        <span class="omr-roll-input"></span>
+                        @for (d of rollDigits; track d) {
+                          <span class="bubble bubble--sm">{{ d }}</span>
+                        }
+                      </div>
+                    }
+                  </div>
+                </div>
+              </div>
+
+              <div class="omr-blocks-grid">
+                @for (block of omrBlocks(); track $index) {
+                  <div class="omr-block">
+                    @for (item of block; track item.slotId) {
+                      <div class="omr-row">
+                        <span class="omr-num">{{ item.displayNumber }}.</span>
+                        <div class="omr-bubbles">
+                          @for (opt of item.displayOptions; track opt.key) {
+                            <span class="bubble">{{ opt.key }}</span>
+                          }
+                        </div>
+                      </div>
+                    }
+                  </div>
+                } @empty {
+                  <p class="muted">No objective MCQ questions in this paper.</p>
+                }
+              </div>
+
+              <div class="omr-signatures">
+                <div class="omr-sig-box">Candidate&rsquo;s Signature</div>
+                <div class="omr-sig-box">Invigilator&rsquo;s Signature</div>
+              </div>
+            </section>
+          </div>
+        </article>
+      }
+    </div>
+  }
+
+  @if (swapModalSlot(); as slot) {
+    <div class="modal-backdrop no-print" role="dialog" aria-modal="true" aria-label="Swap Question">
+      <div class="modal-card">
+        <div class="modal-head">
+          <h2>Replace Q{{ slot.questionNumber }} ({{ slot.questionTypeName }})</h2>
+          <button type="button" class="icon-btn" aria-label="Close" (click)="closeSwapModal()">
+            <app-icon name="x" />
+          </button>
+        </div>
+
+        <input
+          type="search"
+          class="modal-search"
+          placeholder="Search candidate question or chapter…"
+          [value]="swapSearch()"
+          (input)="swapSearch.set($any($event.target).value)"
+        />
+
+        @if (swapLoading()) {
+          <p class="muted">Loading eligible replacements from Question Bank…</p>
+        } @else {
+          <div class="cand-list">
+            @for (cand of filteredCandidates(); track cand.questionId) {
+              <div class="cand-row">
+                <div class="cand-body">
+                  <app-math-content [content]="cand.text" align="left" />
+                  <small class="muted">
+                    {{ cand.chapterName }} &middot; {{ cand.difficultyName }}
+                    @if (cand.usedInRecentPapers) {
+                      &middot; Used recently
+                    }
+                  </small>
+                </div>
+                <button
+                  type="button"
+                  class="btn-primary btn-sm"
+                  [disabled]="busy()"
+                  (click)="pickCandidate(cand.questionId)"
+                >
+                  Use This
+                </button>
+              </div>
+            } @empty {
+              <p class="muted">No alternate unused questions found matching this blueprint rule.</p>
+            }
+          </div>
+        }
+      </div>
+    </div>
+  }
+</section>

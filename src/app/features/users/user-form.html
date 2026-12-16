@@ -205,6 +205,48 @@
         <fieldset class="form__section form__section--student" [formGroup]="student">
           <legend>Student details</legend>
 
+          <div class="photo-field">
+            <div class="photo-preview" aria-hidden="true">
+              @if (profilePicture(); as photo) {
+                <img class="photo-preview__img" [src]="photo" alt="Student profile picture" />
+              } @else {
+                <span class="photo-preview__initials">{{ studentInitials() }}</span>
+              }
+            </div>
+            <div class="photo-controls">
+              <span class="field__label">
+                Profile picture
+                <span class="field__hint">(optional · PNG, JPEG, WebP up to 1 MB)</span>
+              </span>
+              <div class="photo-controls__actions">
+                <label class="btn-ghost photo-upload-btn">
+                  <app-icon name="upload" />
+                  <span>{{ profilePicture() ? 'Change photo' : 'Upload photo' }}</span>
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    hidden
+                    data-testid="student-photo-input"
+                    (change)="onPhotoSelected($event)"
+                  />
+                </label>
+                @if (profilePicture()) {
+                  <button
+                    type="button"
+                    class="btn-ghost"
+                    data-testid="student-photo-remove"
+                    (click)="removePhoto()"
+                  >
+                    Remove
+                  </button>
+                }
+              </div>
+              @if (photoError(); as message) {
+                <span class="field__error" data-testid="student-photo-error">{{ message }}</span>
+              }
+            </div>
+          </div>
+
           <div class="form__row">
             <label class="field">
               <span class="field__label">GR number</span>
@@ -309,32 +351,38 @@
 
           <div class="form__row">
             <label class="field">
-              <span class="field__label">Standard</span>
+              <span class="field__label">Medium</span>
               <select
                 class="field__input"
-                formControlName="standardId"
-                data-testid="standard-input"
+                formControlName="mediumId"
+                data-testid="medium-input"
+                (change)="onMediumChange($any($event.target).value)"
               >
-                <option value="">Not specified</option>
-                @for (standard of standardOptions(); track standard.id) {
-                  <option [value]="standard.id">{{ standard.name }}</option>
-                }
-              </select>
-              @if (!mastersLoading() && standardOptions().length === 0) {
-                <span class="field__hint">No standards yet — add them under Masters.</span>
-              }
-            </label>
-
-            <label class="field">
-              <span class="field__label">Medium</span>
-              <select class="field__input" formControlName="mediumId" data-testid="medium-input">
-                <option value="">Not specified</option>
+                <option value="">All mediums</option>
                 @for (medium of mediumOptions(); track medium.id) {
                   <option [value]="medium.id">{{ medium.name }}</option>
                 }
               </select>
               @if (!mastersLoading() && mediumOptions().length === 0) {
                 <span class="field__hint">No mediums yet — add them under Masters.</span>
+              }
+            </label>
+
+            <label class="field">
+              <span class="field__label">Standard</span>
+              <select
+                class="field__input"
+                formControlName="standardId"
+                data-testid="standard-input"
+                (change)="onStandardChange($any($event.target).value)"
+              >
+                <option value="">Not specified</option>
+                @for (standard of visibleStandards(); track standard.id) {
+                  <option [value]="standard.id">{{ standardLabel(standard) }}</option>
+                }
+              </select>
+              @if (!mastersLoading() && standardOptions().length === 0) {
+                <span class="field__hint">No standards yet — add them under Masters.</span>
               }
             </label>
           </div>

@@ -68,11 +68,12 @@ export class SessionClient {
     );
   }
 
+  /** Clears client auth state immediately so route guards allow /login navigation. */
   logout(): Observable<void> {
-    return this.http.post<void>(`${this.basePath}/logout`, {}, { withCredentials: true }).pipe(
-      catchError(() => of(undefined)),
-      finalize(() => this.clear()),
-    );
+    this.clear();
+    return this.http
+      .post<void>(`${this.basePath}/logout`, {}, { withCredentials: true })
+      .pipe(catchError(() => of(undefined)));
   }
 
   forgotPassword(email: string): Observable<ForgotPasswordResponse> {

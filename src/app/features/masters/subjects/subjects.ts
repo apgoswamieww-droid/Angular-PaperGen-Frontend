@@ -23,6 +23,7 @@ import type {
 import { AuthService } from '../../../core/auth/auth.service';
 import { requiredValidator } from '../../../shared/forms/validators';
 import { Icon } from '../../../shared/icon/icon';
+import { StatusSwitch } from '../../../shared/status-switch/status-switch';
 import { ToastService } from '../../../shared/toast/toast.service';
 import { TooltipDirective } from '../../../shared/tooltip/tooltip';
 import { equivalenceKeyValidators, optionalKeyPatch } from '../equivalence-key';
@@ -35,7 +36,7 @@ const STANDARDS_FETCH_LIMIT = 50;
 
 @Component({
   selector: 'app-subjects',
-  imports: [ReactiveFormsModule, RouterLink, Icon, TooltipDirective],
+  imports: [ReactiveFormsModule, RouterLink, Icon, StatusSwitch, TooltipDirective],
   templateUrl: './subjects.html',
   styleUrl: './subjects.css',
   changeDetection: ChangeDetectionStrategy.OnPush,

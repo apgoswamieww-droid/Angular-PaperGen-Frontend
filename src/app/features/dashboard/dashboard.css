@@ -39,12 +39,12 @@
   height: 2.75rem;
   padding: 0 1.25rem;
   border-radius: 0.75rem;
-  background: linear-gradient(135deg, #8c1d4e, #5c0d2e);
-  color: #fff;
+  background: linear-gradient(135deg, var(--pg-primary-light), var(--pg-primary-strong));
+  color: var(--pg-on-primary);
   font-size: 0.9rem;
   font-weight: 600;
   text-decoration: none;
-  box-shadow: 0 10px 20px -10px rgb(115 17 58 / 0.6);
+  box-shadow: 0 10px 20px -10px var(--pg-primary-shadow);
   transition:
     transform 0.15s ease,
     box-shadow 0.15s ease;
@@ -52,8 +52,8 @@
 
 .btn-primary:hover {
   transform: translateY(-1px);
-  box-shadow: 0 14px 24px -10px rgb(115 17 58 / 0.65);
-  color: #fff;
+  box-shadow: 0 14px 24px -10px var(--pg-primary-shadow);
+  color: var(--pg-on-primary);
 }
 
 .btn-primary:focus-visible {
@@ -217,6 +217,17 @@
   font-weight: 600;
 }
 
+.paper-link {
+  font-weight: 600;
+  color: var(--pg-ink);
+  text-decoration: none;
+}
+
+.paper-link:hover {
+  color: var(--pg-primary);
+  text-decoration: underline;
+}
+
 /* ---------- pills ---------- */
 
 .pill {
@@ -236,7 +247,8 @@
 }
 
 .pill--ok,
-.pill--published {
+.pill--published,
+.pill--finalized {
   background: var(--pg-success-bg);
   color: var(--pg-success);
 }
@@ -370,6 +382,57 @@
 .quick__item:hover {
   background: var(--pg-primary-soft);
   color: var(--pg-primary);
+}
+
+/* ---------- data states ---------- */
+
+.alert {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid #fecdca;
+  border-radius: 0.75rem;
+  background: var(--pg-danger-bg);
+  color: var(--pg-danger);
+  font-size: 0.875rem;
+}
+
+.alert .btn-ghost {
+  height: 2rem;
+  margin: 0 0 0 auto;
+  padding: 0 0.75rem;
+  font-size: 0.8rem;
+}
+
+.state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 2.5rem 1rem;
+  color: var(--pg-ink-muted);
+}
+
+.state p {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.spinner {
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
+  border: 2px solid var(--pg-border);
+  border-top-color: var(--pg-primary);
+  animation: spin 0.7s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 /* ---------- responsive ---------- */

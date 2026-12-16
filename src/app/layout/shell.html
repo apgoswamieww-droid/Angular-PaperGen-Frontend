@@ -27,9 +27,13 @@
 
       <a class="topbar__brand" routerLink="/dashboard">
         <span class="topbar__brand-mark" aria-hidden="true">
-          <app-icon name="file-text" />
+          @if (brandLogo(); as logo) {
+            <img class="topbar__brand-logo" [src]="logo" [alt]="brandName()" />
+          } @else {
+            <app-icon name="file-text" />
+          }
         </span>
-        <span class="topbar__brand-name">Paper Generator</span>
+        <span class="topbar__brand-name">{{ brandName() }}</span>
       </a>
     </div>
 

@@ -1,0 +1,675 @@
+<section class="page">
+  <header class="page__head">
+    <div>
+      <a class="back-link" routerLink="/blueprints">
+        <app-icon name="arrow-right" />
+        Back to Blueprints
+      </a>
+      <h1>{{ isEdit() ? 'Edit Paper Blueprint' : 'Create Competitive / Board Blueprint' }}</h1>
+      <p>
+        Configure marks, negative marking (+4/-1, +1/-0.25), multi-subject sections, and Question
+        Bank availability.
+      </p>
+    </div>
+
+    <div class="head-actions">
+      <button
+        type="button"
+        class="btn-ghost"
+        [disabled]="checkingAvailability()"
+        (click)="runAvailabilityCheck()"
+      >
+        <app-icon name="database" />
+        {{ checkingAvailability() ? 'Checking Bank…' : 'Check Bank Availability' }}
+      </button>
+      <button type="button" class="btn-ghost" [disabled]="saving()" (click)="save('draft')">
+        Save Draft
+      </button>
+      <button type="button" class="btn-primary" [disabled]="saving()" (click)="save('active')">
+        <app-icon name="check" />
+        {{ saving() ? 'Saving…' : 'Save & Activate' }}
+      </button>
+    </div>
+  </header>
+
+  @if (loading()) {
+    <section class="card"><p>Loading blueprint builder…</p></section>
+  } @else if (loadError(); as err) {
+    <section class="card">
+      <p class="action-error">{{ err }}</p>
+    </section>
+  } @else {
+    <section class="card preset-bar">
+      <div class="preset-group">
+        <span class="preset-group__label">Competitive Presets (Main Focus)</span>
+        <div class="preset-chips">
+          @for (p of competitivePresets; track p.id) {
+            <button type="button" class="preset-chip is-competitive" (click)="applyPreset(p)">
+              <strong>{{ p.label }}</strong>
+              <span>{{ p.badge }}</span>
+            </button>
+          }
+        </div>
+      </div>
+
+      <div class="preset-group">
+        <span class="preset-group__label">Board Presets</span>
+        <div class="preset-chips">
+          @for (p of boardPresets; track p.id) {
+            <button type="button" class="preset-chip" (click)="applyPreset(p)">
+              <strong>{{ p.label }}</strong>
+              <span>{{ p.badge }}</span>
+            </button>
+          }
+        </div>
+      </div>
+    </section>
+
+    <div class="builder-grid">
+      <div class="builder-main">
+        <section class="card">
+          <h2>Exam &amp; Curriculum Details</h2>
+
+          <div class="grid-3">
+            <label class="field span-2">
+              <span>Blueprint Name</span>
+              <input
+                type="text"
+                data-testid="bp-name"
+                [value]="name()"
+                (input)="name.set($any($event.target).value)"
+                placeholder="e.g. JEE Main Full Syllabus Mock Test 1"
+              />
+            </label>
+
+            <label class="field">
+              <span>Short Code (Optional)</span>
+              <input
+                type="text"
+                [value]="code()"
+                (input)="code.set($any($event.target).value)"
+                placeholder="JEE-MOCK-01"
+              />
+            </label>
+          </div>
+
+          <div class="grid-4">
+            <label class="field">
+              <span>Exam Focus Category</span>
+              <select
+                [value]="examCategory()"
+                (change)="examCategory.set($any($event.target).value)"
+              >
+                <option value="competitive">Competitive Exam (JEE / NEET / GUJCET)</option>
+                <option value="board">Board Exam (GSEB / CBSE / ICSE / NCERT)</option>
+              </select>
+            </label>
+
+            <label class="field">
+              <span>Exam Pattern / Track</span>
+              <select
+                [value]="examBoardOrTrack()"
+                (change)="examBoardOrTrack.set($any($event.target).value)"
+              >
+                @for (t of tracks; track t) {
+                  <option [value]="t">{{ trackLabels[t] }}</option>
+                }
+              </select>
+            </label>
+
+            <label class="field">
+              <span>Exam Type</span>
+              <select [value]="examTypeId()" (change)="examTypeId.set($any($event.target).value)">
+                @for (et of activeExamTypes(); track et.id) {
+                  <option [value]="et.id">{{ et.name }}</option>
+                }
+              </select>
+            </label>
+
+            <label class="field">
+              <span>Paper Language Mode</span>
+              <select
+                [value]="languageMode()"
+                (change)="languageMode.set($any($event.target).value)"
+              >
+                <option value="single">Single Medium Language</option>
+                <option value="bilingual">Bilingual (English + Gujarati Paired)</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="grid-3">
+            <label class="field">
+              <span>Medium</span>
+              <select [value]="mediumId()" (change)="onMediumChange($any($event.target).value)">
+                @for (m of mediums(); track m.id) {
+                  <option [value]="m.id">{{ m.name }}</option>
+                }
+              </select>
+            </label>
+
+            <label class="field">
+              <span>Standard</span>
+              <select [value]="standardId()" (change)="onStandardChange($any($event.target).value)">
+                @for (s of standardOptions(); track s.id) {
+                  <option [value]="s.id">{{ s.name }}</option>
+                }
+              </select>
+            </label>
+
+            <label class="field">
+              <span>{{ multiSubject() ? 'Primary Subject' : 'Subject' }}</span>
+              <select
+                [value]="subjectId()"
+                (change)="onPrimarySubjectChange($any($event.target).value)"
+              >
+                @for (sub of subjectOptions(); track sub.id) {
+                  <option [value]="sub.id">{{ sub.name }}</option>
+                }
+              </select>
+            </label>
+          </div>
+
+          <div class="grid-4">
+            <label class="field">
+              <span>Target Total Marks</span>
+              <input
+                type="number"
+                min="1"
+                max="2000"
+                [value]="totalMarks()"
+                (input)="totalMarks.set(+$any($event.target).value || 0)"
+              />
+            </label>
+
+            <label class="field">
+              <span>Passing Marks (Optional)</span>
+              <input
+                type="number"
+                min="1"
+                max="2000"
+                [value]="passingMarks() ?? ''"
+                (input)="
+                  passingMarks.set(
+                    $any($event.target).value === '' ? null : +$any($event.target).value
+                  )
+                "
+              />
+            </label>
+
+            <label class="field">
+              <span>Duration (Minutes)</span>
+              <input
+                type="number"
+                min="5"
+                max="600"
+                [value]="durationMinutes()"
+                (input)="durationMinutes.set(+$any($event.target).value || 60)"
+              />
+            </label>
+
+            <label class="toggle-field">
+              <input
+                type="checkbox"
+                [checked]="multiSubject()"
+                (change)="multiSubject.set($any($event.target).checked)"
+              />
+              <span>Multi-Subject Paper (PCM / PCB / GUJCET)</span>
+            </label>
+          </div>
+
+          <div class="instructions-box">
+            <div class="instructions-head">
+              <span>Paper Instructions</span>
+              <button type="button" class="btn-ghost-sm" (click)="addInstruction()">
+                + Add Line
+              </button>
+            </div>
+            @for (line of instructions(); track $index) {
+              <div class="inst-row">
+                <input
+                  type="text"
+                  [value]="line"
+                  (input)="updateInstruction($index, $any($event.target).value)"
+                  placeholder="Instruction shown on generated paper header…"
+                />
+                <button
+                  type="button"
+                  class="icon-btn"
+                  aria-label="Remove instruction"
+                  (click)="removeInstruction($index)"
+                >
+                  <app-icon name="x" />
+                </button>
+              </div>
+            }
+          </div>
+        </section>
+
+        <section class="sections-wrap">
+          <div class="sections-head">
+            <h2>Sections &amp; Marking Rules ({{ sections().length }})</h2>
+            <button type="button" class="btn-primary btn-sm" (click)="addSection()">
+              <app-icon name="plus" />
+              Add Section
+            </button>
+          </div>
+
+          @for (sec of sections(); track sec.order; let sIdx = $index) {
+            <div class="card section-card">
+              <div class="section-card__head">
+                <div class="sec-inputs">
+                  <input
+                    type="text"
+                    class="sec-key"
+                    [value]="sec.sectionKey"
+                    (input)="updateSectionField(sIdx, 'sectionKey', $any($event.target).value)"
+                    placeholder="A"
+                  />
+                  <input
+                    type="text"
+                    class="sec-title"
+                    [value]="sec.title"
+                    (input)="updateSectionField(sIdx, 'title', $any($event.target).value)"
+                    placeholder="Section Title"
+                  />
+                  <select
+                    [value]="sec.choiceMode"
+                    (change)="updateSectionField(sIdx, 'choiceMode', $any($event.target).value)"
+                  >
+                    <option value="all_compulsory">All Compulsory</option>
+                    <option value="attempt_any_n">Attempt Any N of M</option>
+                    <option value="internal_or_pairs">Internal OR Pairs</option>
+                  </select>
+                  @if (multiSubject()) {
+                    <select
+                      [value]="sec.subjectId ?? ''"
+                      (change)="
+                        updateSectionField(sIdx, 'subjectId', $any($event.target).value || null)
+                      "
+                    >
+                      <option value="">Use Primary Subject</option>
+                      @for (sub of subjectOptions(); track sub.id) {
+                        <option [value]="sub.id">{{ sub.name }}</option>
+                      }
+                    </select>
+                  }
+                </div>
+
+                <div class="sec-meta">
+                  <span class="sec-marks-badge">{{ sectionMarks(sec) }} Marks</span>
+                  <button
+                    type="button"
+                    class="icon-btn"
+                    [disabled]="sIdx === 0"
+                    aria-label="Move up"
+                    (click)="moveSection(sIdx, -1)"
+                  >
+                    &uarr;
+                  </button>
+                  <button
+                    type="button"
+                    class="icon-btn"
+                    [disabled]="sIdx === sections().length - 1"
+                    aria-label="Move down"
+                    (click)="moveSection(sIdx, 1)"
+                  >
+                    &darr;
+                  </button>
+                  <button
+                    type="button"
+                    class="icon-btn is-danger"
+                    aria-label="Remove section"
+                    (click)="removeSection(sIdx)"
+                  >
+                    <app-icon name="trash" />
+                  </button>
+                </div>
+              </div>
+
+              <input
+                type="text"
+                class="sec-inst"
+                [value]="sec.instructions"
+                (input)="updateSectionField(sIdx, 'instructions', $any($event.target).value)"
+                placeholder="Section instructions (e.g. Attempt any 10 of 15 · +4 for correct, -1 for wrong)"
+              />
+
+              <div class="rules-list">
+                @for (rule of sec.rules; track rule.ruleId; let rIdx = $index) {
+                  @let avail = availabilityByRuleId().get(rule.ruleId);
+
+                  <div class="rule-row">
+                    <div class="rule-fields">
+                      <label class="field-sm">
+                        <span>Question Type</span>
+                        <select
+                          [value]="rule.questionTypeId"
+                          (change)="
+                            updateRuleField(sIdx, rIdx, 'questionTypeId', $any($event.target).value)
+                          "
+                        >
+                          @for (qt of activeQuestionTypes(); track qt.id) {
+                            <option [value]="qt.id">{{ qt.name }}</option>
+                          }
+                        </select>
+                      </label>
+
+                      <label class="field-xs">
+                        <span>Qs</span>
+                        <input
+                          type="number"
+                          min="1"
+                          max="200"
+                          [value]="rule.questionCount"
+                          (input)="
+                            updateRuleField(
+                              sIdx,
+                              rIdx,
+                              'questionCount',
+                              +$any($event.target).value || 1
+                            )
+                          "
+                        />
+                      </label>
+
+                      @if (sec.choiceMode === 'attempt_any_n') {
+                        <label class="field-xs">
+                          <span>Attempt</span>
+                          <input
+                            type="number"
+                            min="1"
+                            [max]="rule.questionCount"
+                            [value]="rule.attemptCount"
+                            (input)="
+                              updateRuleField(
+                                sIdx,
+                                rIdx,
+                                'attemptCount',
+                                +$any($event.target).value || 1
+                              )
+                            "
+                          />
+                        </label>
+                      }
+
+                      <label class="field-xs">
+                        <span>+Marks</span>
+                        <input
+                          type="number"
+                          step="0.25"
+                          min="0.25"
+                          max="100"
+                          [value]="rule.marksPerQuestion"
+                          (input)="
+                            updateRuleField(
+                              sIdx,
+                              rIdx,
+                              'marksPerQuestion',
+                              +$any($event.target).value || 1
+                            )
+                          "
+                        />
+                      </label>
+
+                      <label class="field-xs">
+                        <span>-Neg</span>
+                        <input
+                          type="number"
+                          step="0.25"
+                          min="0"
+                          max="25"
+                          [value]="rule.negativeMarksPerQuestion"
+                          (input)="
+                            updateRuleField(
+                              sIdx,
+                              rIdx,
+                              'negativeMarksPerQuestion',
+                              +$any($event.target).value || 0
+                            )
+                          "
+                        />
+                      </label>
+
+                      <div class="field-sm chapter-cell">
+                        <span>Chapters</span>
+                        <button
+                          type="button"
+                          class="chap-btn"
+                          (click)="toggleChapterPicker(rule.ruleId)"
+                        >
+                          {{ chapterSummaryLabel(sec, rule) }}
+                        </button>
+                        @if (openChapterPickerRuleId() === rule.ruleId) {
+                          <div class="chap-dropdown">
+                            <div class="chap-dropdown__head">
+                              <button
+                                type="button"
+                                class="btn-ghost-sm"
+                                (click)="clearRuleChapters(sIdx, rIdx)"
+                              >
+                                All Chapters
+                              </button>
+                              <button
+                                type="button"
+                                class="btn-ghost-sm"
+                                (click)="toggleChapterPicker(rule.ruleId)"
+                              >
+                                Done
+                              </button>
+                            </div>
+                            @for (ch of chaptersForSection(sec); track ch.id) {
+                              <label class="chap-opt">
+                                <input
+                                  type="checkbox"
+                                  [checked]="rule.chapterIds.includes(ch.id)"
+                                  (change)="toggleRuleChapter(sIdx, rIdx, ch.id)"
+                                />
+                                <span>{{ ch.order }}. {{ ch.name }}</span>
+                              </label>
+                            }
+                          </div>
+                        }
+                      </div>
+
+                      <label class="field-sm">
+                        <span>Difficulty</span>
+                        <select
+                          [value]="rule.difficultyLevelId ?? ''"
+                          (change)="
+                            updateRuleField(
+                              sIdx,
+                              rIdx,
+                              'difficultyLevelId',
+                              $any($event.target).value || null
+                            )
+                          "
+                        >
+                          <option value="">Any Difficulty</option>
+                          @for (d of activeDifficulties(); track d.id) {
+                            <option [value]="d.id">{{ d.name }}</option>
+                          }
+                        </select>
+                      </label>
+
+                      <label class="field-sm">
+                        <span>Bloom</span>
+                        <select
+                          [value]="rule.bloomLevelId ?? ''"
+                          (change)="
+                            updateRuleField(
+                              sIdx,
+                              rIdx,
+                              'bloomLevelId',
+                              $any($event.target).value || null
+                            )
+                          "
+                        >
+                          <option value="">Any Bloom</option>
+                          @for (b of activeBlooms(); track b.id) {
+                            <option [value]="b.id">{{ b.name }}</option>
+                          }
+                        </select>
+                      </label>
+
+                      <div class="rule-end">
+                        <span class="rule-marks">
+                          = {{ rule.attemptCount * rule.marksPerQuestion }} M
+                        </span>
+                        <button
+                          type="button"
+                          class="icon-btn is-danger"
+                          aria-label="Remove rule"
+                          (click)="removeRule(sIdx, rIdx)"
+                        >
+                          <app-icon name="x" />
+                        </button>
+                      </div>
+                    </div>
+
+                    @if (avail) {
+                      <div class="avail-line" [attr.data-readiness]="avail.readiness">
+                        <span>
+                          Pool: <strong>{{ avail.overlapAdjustedAvailable }}</strong> /
+                          {{ avail.requiredCount }} needed
+                          @if (avail.shortageCount > 0) {
+                            &mdash; <strong>{{ avail.shortageCount }} short</strong>
+                          }
+                        </span>
+                        @if (avail.shortageCount > 0 && avail.suggestedAiChapterId) {
+                          <a
+                            class="ai-fill-link"
+                            [routerLink]="['/ai-generator']"
+                            [queryParams]="{
+                              chapterId: avail.suggestedAiChapterId,
+                              questionTypeId: avail.questionTypeId,
+                              difficultyLevelId: avail.difficultyLevelId,
+                              bloomLevelId: avail.bloomLevelId,
+                              count: avail.shortageCount,
+                            }"
+                          >
+                            <app-icon name="sparkles" />
+                            Generate Missing with AI
+                          </a>
+                        }
+                      </div>
+                    }
+                  </div>
+                }
+              </div>
+
+              <button type="button" class="btn-ghost-sm" (click)="addRule(sIdx)">
+                + Add Question Rule
+              </button>
+            </div>
+          }
+        </section>
+      </div>
+
+      <aside class="builder-side">
+        <section class="card sticky-panel">
+          <h3>Live Marks &amp; Distribution</h3>
+
+          <div
+            class="marks-meter"
+            [class.is-balanced]="marksBalanced()"
+            [class.is-mismatch]="!marksBalanced()"
+          >
+            <div>
+              <span>Assigned Marks</span>
+              <strong>{{ computedTotalMarks() }} / {{ totalMarks() }}</strong>
+            </div>
+            <p>
+              @if (marksBalanced()) {
+                Balanced and ready to activate.
+              } @else if (marksDifference() > 0) {
+                {{ marksDifference() }} marks remaining to assign.
+              } @else {
+                Exceeds target by {{ -marksDifference() }} marks.
+              }
+            </p>
+            <div class="meter-meta">
+              <span>{{ totalAttemptableCount() }} / {{ totalQuestionsCount() }} Qs</span>
+              <span>{{ durationMinutes() }} mins</span>
+            </div>
+          </div>
+
+          @if (availability(); as rep) {
+            <div class="avail-summary" [attr.data-readiness]="rep.overallReadiness">
+              <strong>
+                @if (rep.overallReadiness === 'ready') {
+                  Question Bank Ready
+                } @else if (rep.overallReadiness === 'tight') {
+                  Low Question Buffer
+                } @else {
+                  Shortage: {{ rep.totalShortage }} Q(s) Missing
+                }
+              </strong>
+              <span>
+                {{ rep.readyRulesCount }} ready &middot; {{ rep.tightRulesCount }} tight &middot;
+                {{ rep.shortageRulesCount }} short
+              </span>
+              @if (rep.hasPoolOverlap) {
+                <small>Overlap detected between rules sharing chapters.</small>
+              }
+            </div>
+          }
+
+          <div class="matrix-tabs">
+            <button
+              type="button"
+              [class.is-active]="matrixTab() === 'types'"
+              (click)="matrixTab.set('types')"
+            >
+              Types
+            </button>
+            <button
+              type="button"
+              [class.is-active]="matrixTab() === 'subjects'"
+              (click)="matrixTab.set('subjects')"
+            >
+              Subjects
+            </button>
+            <button
+              type="button"
+              [class.is-active]="matrixTab() === 'chapters'"
+              (click)="matrixTab.set('chapters')"
+            >
+              Chapters
+            </button>
+            <button
+              type="button"
+              [class.is-active]="matrixTab() === 'difficulty'"
+              (click)="matrixTab.set('difficulty')"
+            >
+              Difficulty
+            </button>
+          </div>
+
+          @let activeRows =
+            matrixTab() === 'types'
+              ? breakdownByType()
+              : matrixTab() === 'subjects'
+                ? breakdownBySubject()
+                : matrixTab() === 'chapters'
+                  ? breakdownByChapter()
+                  : breakdownByDifficulty();
+
+          <div class="matrix-rows">
+            @for (row of activeRows; track row.id) {
+              <div class="matrix-row">
+                <div>
+                  <strong>{{ row.label }}</strong>
+                  <small>{{ row.attemptCount }} Qs</small>
+                </div>
+                <span>{{ row.marks }}M ({{ row.percent }}%)</span>
+              </div>
+            } @empty {
+              <p class="muted">Add rules to see weightage breakdown.</p>
+            }
+          </div>
+        </section>
+      </aside>
+    </div>
+  }
+</section>

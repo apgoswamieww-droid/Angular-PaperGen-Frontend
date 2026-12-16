@@ -323,8 +323,9 @@ describe('BloomLevels', () => {
 
     flushList({ ...PAGE, items: [{ ...LEVELS[0], status: 'inactive' }, LEVELS[1]] });
 
-    expect(rows()[0].textContent).toContain('inactive');
-    expect(rows()[0].querySelector('[data-action="activate"]')).not.toBeNull();
+    const nextToggle = rows()[0].querySelector<HTMLButtonElement>('[data-action="activate"]');
+    expect(nextToggle?.getAttribute('aria-checked')).toBe('false');
+    expect(nextToggle?.classList.contains('is-inactive')).toBe(true);
   });
 
   it('deletes a Bloom level after an inline confirmation', () => {

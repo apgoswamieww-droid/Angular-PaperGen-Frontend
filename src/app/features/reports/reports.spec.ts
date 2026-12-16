@@ -19,11 +19,17 @@ describe('Reports', () => {
     return fixture.nativeElement as HTMLElement;
   }
 
-  it('lists the class & student report with a link', () => {
-    const card = element().querySelector<HTMLAnchorElement>('[data-testid="report-card"]');
+  it('lists the class & student and question bank reports with links', () => {
+    const cards = Array.from(
+      element().querySelectorAll<HTMLAnchorElement>('[data-testid="report-card"]'),
+    );
 
     expect(element().textContent).toContain('Class & Student');
     expect(element().textContent).toContain('Class-wise strength');
-    expect(card?.getAttribute('href')).toBe('/reports/class-students');
+    expect(element().textContent).toContain('Question Bank');
+    expect(cards.map((c) => c.getAttribute('href'))).toEqual([
+      '/reports/class-students',
+      '/reports/question-bank',
+    ]);
   });
 });

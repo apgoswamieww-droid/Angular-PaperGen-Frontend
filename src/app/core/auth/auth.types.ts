@@ -25,6 +25,8 @@ export interface SessionUser {
   role: string;
   tenantId?: string;
   tenantName?: string;
+  brandColor?: string;
+  tenantLogo?: string;
   permissions?: string[];
   passwordExpired?: boolean;
 }

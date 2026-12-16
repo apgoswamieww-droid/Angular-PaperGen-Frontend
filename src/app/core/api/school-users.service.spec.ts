@@ -225,4 +225,32 @@ describe('SchoolUsersService', () => {
       ],
     });
   });
+
+  it('sends mediumId/standardId query filters and updates student subjects', async () => {
+    const listed = firstValueFrom(
+      service.list({ role: 'student', mediumId: 'med1', standardId: 'std1' }),
+    );
+    const listReq = httpMock.expectOne((candidate) => candidate.url === '/api/users');
+    expect(listReq.request.params.get('mediumId')).toBe('med1');
+    expect(listReq.request.params.get('standardId')).toBe('std1');
+    listReq.flush(PAGE);
+    await expect(listed).resolves.toEqual(PAGE);
+
+    const updated = firstValueFrom(
+      service.updateSubjects('s1', {
+        subjectIds: ['sub1', 'sub2'],
+        mediumId: 'med1',
+        standardId: 'std1',
+      }),
+    );
+    const patchReq = httpMock.expectOne('/api/users/s1/subjects');
+    expect(patchReq.request.method).toBe('PATCH');
+    expect(patchReq.request.body).toEqual({
+      subjectIds: ['sub1', 'sub2'],
+      mediumId: 'med1',
+      standardId: 'std1',
+    });
+    patchReq.flush(USER);
+    await expect(updated).resolves.toEqual(USER);
+  });
 });

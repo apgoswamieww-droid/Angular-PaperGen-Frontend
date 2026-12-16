@@ -30,7 +30,7 @@
   align-items: center;
   gap: 1rem;
   padding: 0 1.25rem;
-  color: #fff;
+  color: var(--pg-on-primary);
   background: var(--pg-primary);
   border-bottom: 1px solid rgb(0 0 0 / 0.18);
 }
@@ -46,7 +46,7 @@
   display: flex;
   align-items: center;
   gap: 0.625rem;
-  color: #fff;
+  color: var(--pg-on-primary);
   text-decoration: none;
 }
 
@@ -55,10 +55,18 @@
   place-items: center;
   width: 2.25rem;
   height: 2.25rem;
+  overflow: hidden;
   border-radius: 0.625rem;
   background: rgb(255 255 255 / 0.14);
   border: 1px solid rgb(255 255 255 / 0.22);
   font-size: 1.05rem;
+}
+
+.topbar__brand-logo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
 .topbar__brand-name {
@@ -367,7 +375,12 @@
   scrollbar-width: thin;
   scrollbar-color: rgb(255 255 255 / 0.25) transparent;
   color: rgb(255 255 255 / 0.85);
-  background: linear-gradient(180deg, #7a1541 0%, #73113a 45%, #5c0d2e 100%);
+  background: linear-gradient(
+    180deg,
+    var(--pg-primary-bright) 0%,
+    var(--pg-primary) 45%,
+    var(--pg-primary-strong) 100%
+  );
 }
 
 .sidebar__section {
@@ -604,5 +617,30 @@
 
   .user-chip__chevron {
     transition: none;
+  }
+}
+
+@media print {
+  :host {
+    height: auto;
+    overflow: visible;
+  }
+
+  .shell {
+    display: block;
+    height: auto;
+    background: #fff;
+  }
+
+  .topbar,
+  .sidebar,
+  .footer,
+  .scrim {
+    display: none !important;
+  }
+
+  .content {
+    overflow: visible !important;
+    padding: 0 !important;
   }
 }

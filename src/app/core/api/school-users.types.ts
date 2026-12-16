@@ -25,6 +25,7 @@ export interface StudentProfileRecord {
   aadhaarNumber: string;
   mediumId: string | null;
   standardId: string | null;
+  profilePicture?: string;
 }
 
 export interface StudentProfileRequest {
@@ -46,6 +47,7 @@ export interface StudentProfileRequest {
   aadhaarNumber?: string;
   mediumId?: string;
   standardId?: string;
+  profilePicture?: string;
 }
 
 export interface SchoolUserRecord {
@@ -82,10 +84,18 @@ export interface SchoolUsersQuery {
   search?: string;
   role?: string;
   status?: SchoolUserStatus | '';
+  mediumId?: string;
+  standardId?: string;
   page?: number;
   pageSize?: number;
   sort?: SchoolUserSortField;
   dir?: SchoolUserSortDirection;
+}
+
+export interface UpdateStudentSubjectsRequest {
+  subjectIds: string[];
+  mediumId?: string;
+  standardId?: string;
 }
 
 export interface CreateUserRequest {

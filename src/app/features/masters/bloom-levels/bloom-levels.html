@@ -229,25 +229,20 @@
                 </td>
                 <td>
                   @if (canManage() && bloomLevel.deletedAt === null) {
-                    <button
-                      type="button"
-                      [class]="'pill pill--button pill--' + bloomLevel.status"
+                    <app-status-switch
+                      [checked]="bloomLevel.status === 'active'"
                       [disabled]="busyId() === bloomLevel.id"
-                      [attr.data-action]="
-                        bloomLevel.status === 'active' ? 'deactivate' : 'activate'
-                      "
-                      [attr.aria-label]="
+                      [actionName]="bloomLevel.status === 'active' ? 'deactivate' : 'activate'"
+                      [ariaLabel]="
                         bloomLevel.status === 'active'
                           ? 'Deactivate Bloom level'
                           : 'Activate Bloom level'
                       "
-                      [pgTooltip]="
+                      [tooltip]="
                         bloomLevel.status === 'active' ? 'Click to deactivate' : 'Click to activate'
                       "
-                      (click)="toggleStatus(bloomLevel)"
-                    >
-                      {{ bloomLevel.status }}
-                    </button>
+                      (toggled)="toggleStatus(bloomLevel)"
+                    />
                   } @else {
                     <span [class]="'pill pill--' + bloomLevel.status">{{ bloomLevel.status }}</span>
                   }

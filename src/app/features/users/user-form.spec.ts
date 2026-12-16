@@ -48,6 +48,7 @@ const STUDENT: SchoolUserRecord = {
     aadhaarNumber: '',
     mediumId: 'med1',
     standardId: 'std1',
+    profilePicture: '',
   },
   status: 'active',
   lastLoginAt: null,
@@ -81,12 +82,33 @@ const SUBJECTS: SubjectRecord[] = [
     updatedAt: '2026-10-01T10:00:00.000Z',
     deletedAt: null,
   },
+  {
+    id: 'sub3',
+    name: 'Gujarati',
+    standardId: 'std2',
+    standardName: 'STD-11',
+    mediumId: 'med2',
+    mediumName: 'Gujarati',
+    order: 1,
+    status: 'active',
+    createdAt: '2026-10-01T10:00:00.000Z',
+    updatedAt: '2026-10-01T10:00:00.000Z',
+    deletedAt: null,
+  },
 ];
 
 const MEDIUMS: MediumRecord[] = [
   {
     id: 'med1',
     name: 'English',
+    status: 'active',
+    createdAt: '2026-10-01T10:00:00.000Z',
+    updatedAt: '2026-10-01T10:00:00.000Z',
+    deletedAt: null,
+  },
+  {
+    id: 'med2',
+    name: 'Gujarati',
     status: 'active',
     createdAt: '2026-10-01T10:00:00.000Z',
     updatedAt: '2026-10-01T10:00:00.000Z',
@@ -101,6 +123,17 @@ const STANDARDS: StandardRecord[] = [
     mediumId: 'med1',
     mediumName: 'English',
     order: 1,
+    status: 'active',
+    createdAt: '2026-10-01T10:00:00.000Z',
+    updatedAt: '2026-10-01T10:00:00.000Z',
+    deletedAt: null,
+  },
+  {
+    id: 'std2',
+    name: 'STD-11',
+    mediumId: 'med2',
+    mediumName: 'Gujarati',
+    order: 2,
     status: 'active',
     createdAt: '2026-10-01T10:00:00.000Z',
     updatedAt: '2026-10-01T10:00:00.000Z',
@@ -127,6 +160,7 @@ const STUDENT_PROFILE = {
   aadhaarNumber: '',
   mediumId: '',
   standardId: '',
+  profilePicture: '',
 };
 
 const ROLE_OPTIONS = [
@@ -596,5 +630,45 @@ describe('UserForm', () => {
     fixture.detectChanges();
 
     expect(navigateSpy).toHaveBeenCalledWith(['/users/teachers'], { queryParams: { saved: '1' } });
+  });
+
+  it('displays standard options with medium labels and filters subjects by selected standard', () => {
+    createPage();
+
+    setSelect('[data-testid="role-input"]', 'student');
+    flushMasters();
+
+    const stdSelect = element().querySelector<HTMLSelectElement>('[data-testid="standard-input"]');
+    const optionTexts = Array.from(stdSelect?.options ?? []).map((o) => o.textContent?.trim());
+
+    expect(optionTexts).toContain('Class 10 (English)');
+    expect(optionTexts).toContain('STD-11 (Gujarati)');
+
+    setSelect('[data-testid="standard-input"]', 'std2');
+
+    expect(element().querySelector<HTMLSelectElement>('[data-testid="medium-input"]')?.value).toBe(
+      'med2',
+    );
+    expect(element().querySelector('[data-subject="sub3"]')).not.toBeNull();
+    expect(element().querySelector('[data-subject="sub1"]')).toBeNull();
+  });
+
+  it('validates and removes a student profile picture selection', () => {
+    createPage();
+    setSelect('[data-testid="role-input"]', 'student');
+    flushMasters();
+
+    const fileInput = element().querySelector<HTMLInputElement>(
+      '[data-testid="student-photo-input"]',
+    );
+    const badFile = new File(['hello'], 'notes.txt', { type: 'text/plain' });
+
+    Object.defineProperty(fileInput, 'files', { value: [badFile], configurable: true });
+    fileInput?.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    expect(
+      element().querySelector('[data-testid="student-photo-error"]')?.textContent?.trim(),
+    ).toBe('Use a PNG, JPEG or WebP image.');
   });
 });

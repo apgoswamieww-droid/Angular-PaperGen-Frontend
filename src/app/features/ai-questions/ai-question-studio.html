@@ -1,0 +1,931 @@
+<section class="page">
+  <header class="page__head">
+    <div>
+      <a class="back-link" routerLink="/questions" data-testid="back-to-questions">
+        <app-icon name="arrow-right" />
+        Back to question bank
+      </a>
+      <h1>AI Question Generator</h1>
+      <p>
+        Generate NCERT/GSEB-aligned questions with FreeLLMAPI, verify equations with KaTeX, and save
+        them directly into your Question Bank.
+      </p>
+    </div>
+
+    <div class="head-actions">
+      <a class="btn-ghost" routerLink="/ai-generator/auto" data-testid="auto-mcq-link">
+        <app-icon name="activity" />
+        <span>Hourly Auto-Generate</span>
+      </a>
+      <button
+        type="button"
+        class="btn-ghost"
+        data-testid="toggle-history-btn"
+        (click)="toggleHistory()"
+      >
+        <app-icon name="clock" />
+        <span>Recent batches ({{ batches().length }})</span>
+      </button>
+    </div>
+  </header>
+
+  @if (historyOpen()) {
+    <section class="card history-drawer" data-testid="ai-history-drawer">
+      <div class="history-drawer__head">
+        <div>
+          <h2>Recent AI generation batches</h2>
+          <p>Reopen a recent session to continue reviewing or saving pending questions.</p>
+        </div>
+        <button type="button" class="btn-ghost" (click)="toggleHistory()">
+          <app-icon name="x" />
+          Close
+        </button>
+      </div>
+
+      @if (historyLoading()) {
+        <div class="state" role="status">
+          <span class="spinner spinner--sm" aria-hidden="true"></span>
+          <span>Loading recent batches&hellip;</span>
+        </div>
+      } @else if (batches().length === 0) {
+        <p class="empty-note">No recent AI batches yet. Generate your first batch below.</p>
+      } @else {
+        <div class="history-list">
+          @for (batch of batches(); track batch.id) {
+            <div class="history-item" [attr.data-batch-id]="batch.id">
+              <button type="button" class="history-item__main" (click)="openBatch(batch.id)">
+                <span class="history-item__title">{{ batch.title }}</span>
+                <span class="history-item__meta">
+                  {{ batch.language.toUpperCase() }}
+                  @if (batch.includeBilingual) {
+                    · Bilingual
+                  }
+                  · {{ batch.savedCount }}/{{ batch.generatedCount }} saved ·
+                  {{ dateLabel(batch.createdAt) }}
+                </span>
+              </button>
+              <button
+                type="button"
+                class="pg-icon-btn pg-icon-btn--delete"
+                aria-label="Delete batch"
+                pgTooltip="Remove from history"
+                [disabled]="deletingBatchId() === batch.id"
+                (click)="deleteHistoryBatch(batch.id, $event)"
+              >
+                <app-icon name="trash" />
+              </button>
+            </div>
+          }
+        </div>
+      }
+    </section>
+  }
+
+  @if (loading()) {
+    <section class="card">
+      <div class="state" role="status">
+        <span class="spinner" aria-hidden="true"></span>
+        <p>Loading syllabus hierarchy and masters&hellip;</p>
+      </div>
+    </section>
+  } @else if (loadError(); as error) {
+    <section class="card">
+      <div class="state state--error" role="alert">
+        <app-icon name="alert-circle" />
+        <p>{{ error }}</p>
+        <button type="button" class="btn-ghost" (click)="retryLoad()">Try again</button>
+      </div>
+    </section>
+  } @else {
+    <div class="studio-grid">
+      <section class="card config-card" data-testid="ai-config-panel">
+        <form [formGroup]="configForm" (ngSubmit)="generate()" novalidate>
+          <div class="mode-tabs" role="tablist" aria-label="AI generation mode">
+            <button
+              type="button"
+              role="tab"
+              class="mode-tab"
+              [class.is-active]="mode() === 'syllabus'"
+              [attr.aria-selected]="mode() === 'syllabus'"
+              data-testid="mode-syllabus"
+              (click)="setMode('syllabus')"
+            >
+              Syllabus / Topic
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="mode-tab"
+              [class.is-active]="mode() === 'context'"
+              [attr.aria-selected]="mode() === 'context'"
+              data-testid="mode-context"
+              (click)="setMode('context')"
+            >
+              Notes &amp; Image OCR
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="mode-tab"
+              [class.is-active]="mode() === 'variation'"
+              [attr.aria-selected]="mode() === 'variation'"
+              data-testid="mode-variation"
+              (click)="setMode('variation')"
+            >
+              Similar Variations
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="mode-tab"
+              [class.is-active]="mode() === 'textbook_rag'"
+              [attr.aria-selected]="mode() === 'textbook_rag'"
+              data-testid="mode-textbook-rag"
+              (click)="setMode('textbook_rag')"
+            >
+              Textbook PDF (RAG)
+            </button>
+          </div>
+
+          <div class="config-fields">
+            <div class="field-row field-row--2">
+              <label class="field">
+                <span class="field__label">Medium</span>
+                <select formControlName="mediumId" data-testid="ai-medium-select">
+                  @for (medium of activeMediums(); track medium.id) {
+                    <option [value]="medium.id">
+                      {{ medium.name }} ({{ mediumCount(medium.id) }})
+                    </option>
+                  }
+                </select>
+              </label>
+
+              <label class="field">
+                <span class="field__label">Standard</span>
+                <select formControlName="standardId" data-testid="ai-standard-select">
+                  @for (std of standardOptions(); track std.id) {
+                    <option [value]="std.id">{{ std.name }} ({{ standardCount(std.id) }})</option>
+                  }
+                </select>
+              </label>
+            </div>
+
+            <div class="field-row field-row--2">
+              <label class="field">
+                <span class="field__label">Subject</span>
+                <select formControlName="subjectId" data-testid="ai-subject-select">
+                  @for (sub of subjectOptions(); track sub.id) {
+                    <option [value]="sub.id">{{ sub.name }} ({{ subjectCount(sub.id) }})</option>
+                  }
+                </select>
+              </label>
+
+              <label class="field">
+                <span class="field__label">Chapter</span>
+                <select formControlName="chapterId" data-testid="ai-chapter-select">
+                  @for (ch of chapterOptions(); track ch.id) {
+                    <option [value]="ch.id">{{ ch.name }} ({{ chapterCount(ch.id) }})</option>
+                  }
+                </select>
+              </label>
+            </div>
+
+            <label class="field">
+              <span class="field__label">Topic (Optional)</span>
+              <select formControlName="topicId" data-testid="ai-topic-select">
+                <option value="">
+                  {{
+                    topicsLoading()
+                      ? 'Loading topics…'
+                      : 'All topics / Chapter-wide (' + chapterScopeCount() + ')'
+                  }}
+                </option>
+                @for (topic of topics(); track topic.id) {
+                  <option [value]="topic.id">{{ topic.name }} ({{ topicCount(topic.id) }})</option>
+                }
+              </select>
+            </label>
+
+            <div class="field-row field-row--3">
+              <label class="field">
+                <span class="field__label">Question Type</span>
+                <select formControlName="questionTypeId" data-testid="ai-question-type-select">
+                  @for (qt of activeQuestionTypes(); track qt.id) {
+                    <option [value]="qt.id">{{ qt.name }} ({{ questionTypeCount(qt.id) }})</option>
+                  }
+                </select>
+              </label>
+
+              <label class="field">
+                <span class="field__label">Difficulty</span>
+                <select formControlName="difficultyLevelId" data-testid="ai-difficulty-select">
+                  @for (diff of activeDifficultyLevels(); track diff.id) {
+                    <option [value]="diff.id">
+                      {{ diff.name }} ({{ difficultyCount(diff.id) }})
+                    </option>
+                  }
+                </select>
+              </label>
+
+              <label class="field">
+                <span class="field__label">Bloom Level</span>
+                <select formControlName="bloomLevelId" data-testid="ai-bloom-select">
+                  <option value="">Any Bloom level ({{ scopedTotalCount() }})</option>
+                  @for (bloom of activeBloomLevels(); track bloom.id) {
+                    <option [value]="bloom.id">
+                      {{ bloom.name }} ({{ bloomCount(bloom.id) }})
+                    </option>
+                  }
+                </select>
+              </label>
+            </div>
+
+            <div class="count-box">
+              <div class="count-box__head">
+                <span class="field__label"
+                  >Questions per batch ({{ minCount }} to {{ maxCount }})</span
+                >
+                <span class="count-box__value" data-testid="ai-count-badge">
+                  {{ configForm.controls.count.value }}
+                </span>
+              </div>
+              <div class="count-box__controls">
+                <input
+                  type="range"
+                  [min]="minCount"
+                  [max]="maxCount"
+                  step="1"
+                  formControlName="count"
+                  data-testid="ai-count-slider"
+                />
+                <div class="count-presets">
+                  @for (preset of countPresets; track preset) {
+                    <button
+                      type="button"
+                      class="preset-chip"
+                      [class.is-active]="configForm.controls.count.value === preset"
+                      (click)="setCount(preset)"
+                    >
+                      {{ preset }}
+                    </button>
+                  }
+                </div>
+              </div>
+            </div>
+
+            @if (mode() === 'context') {
+              <div class="context-panel" data-testid="context-mode-panel">
+                <div class="context-panel__head">
+                  <span class="field__label">Reference Notes / Textbook Paragraph</span>
+                  <div class="ocr-tools">
+                    <select
+                      class="ocr-lang"
+                      [value]="ocrLanguage()"
+                      (change)="setOcrLanguage($any($event.target).value)"
+                    >
+                      <option value="eng+guj">ENG + GUJ OCR</option>
+                      <option value="eng">English OCR</option>
+                      <option value="guj">Gujarati OCR</option>
+                    </select>
+                    <label class="btn-ghost ocr-btn">
+                      <app-icon name="upload" />
+                      <span>{{ ocrBusy() ? ocrProgress() : 'Scan Image (OCR)' }}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        hidden
+                        [disabled]="ocrBusy()"
+                        (change)="onOcrFileSelected($event)"
+                      />
+                    </label>
+                  </div>
+                </div>
+                <textarea
+                  rows="5"
+                  formControlName="contextText"
+                  data-testid="ai-context-text"
+                  placeholder="Paste textbook paragraph, lecture notes, or extract text from an image using OCR (minimum 20 characters)…"
+                ></textarea>
+              </div>
+            }
+
+            @if (mode() === 'variation') {
+              <div class="variation-panel" data-testid="variation-mode-panel">
+                <span class="field__label">Source Question for Variations</span>
+                @if (selectedSourceQuestion(); as source) {
+                  <div class="source-preview">
+                    <div class="source-preview__head">
+                      <span class="pill pill--neutral">Selected source</span>
+                      <button
+                        type="button"
+                        class="btn-ghost btn-sm"
+                        (click)="clearSourceQuestion()"
+                      >
+                        Change
+                      </button>
+                    </div>
+                    <p class="source-preview__text">
+                      <app-math-content [content]="source.text" />
+                    </p>
+                  </div>
+                } @else {
+                  <input
+                    type="search"
+                    class="variation-search"
+                    data-testid="variation-source-search"
+                    placeholder="Search existing questions in chapter…"
+                    [value]="sourceSearchQuery()"
+                    (input)="onSourceSearchInput($any($event.target).value)"
+                  />
+                  @if (sourceSearching()) {
+                    <p class="empty-note">Searching questions…</p>
+                  } @else if (sourceSearchResults().length > 0) {
+                    <ul class="variation-results">
+                      @for (item of sourceSearchResults(); track item.id) {
+                        <li>
+                          <button
+                            type="button"
+                            class="variation-result-btn"
+                            (click)="pickSourceQuestion(item)"
+                          >
+                            <span>{{ item.text }}</span>
+                            <span class="variation-result-meta">
+                              {{ item.questionTypeName }} · {{ item.difficultyLevelName }}
+                            </span>
+                          </button>
+                        </li>
+                      }
+                    </ul>
+                  } @else {
+                    <p class="empty-note">No matching source questions found yet.</p>
+                  }
+                }
+              </div>
+            }
+
+            @if (mode() === 'textbook_rag') {
+              <div class="context-panel" data-testid="textbook-rag-panel">
+                <div class="context-panel__head">
+                  <span class="field__label">Indexed Textbook / School Material (Hybrid RAG)</span>
+                  <a routerLink="/textbooks" class="btn-ghost btn-sm">
+                    <app-icon name="book-open" />
+                    Manage PDFs
+                  </a>
+                </div>
+
+                @if (textbooksLoading()) {
+                  <p class="empty-note">Loading ready textbooks…</p>
+                } @else if (readyTextbooks().length === 0) {
+                  <p class="empty-note">
+                    No ready PDFs found yet. Upload a textbook or wait for indexing to complete in
+                    Textbooks &amp; PDFs.
+                  </p>
+                } @else {
+                  <label class="field">
+                    <span class="field__label">Select Textbook PDF</span>
+                    <select
+                      data-testid="ai-rag-textbook-select"
+                      [value]="selectedTextbookId()"
+                      (change)="onRagTextbookChange($any($event.target).value)"
+                    >
+                      @for (book of readyTextbooks(); track book.id) {
+                        <option [value]="book.id">
+                          Std {{ book.standardOrder }} · {{ book.subjectName }} —
+                          {{ book.title }} ({{ book.scope === 'platform' ? 'Global' : 'School' }} ·
+                          {{ book.chunkCount }} chunks)
+                        </option>
+                      }
+                    </select>
+                  </label>
+
+                  @if (selectedRagTextbook(); as ragBook) {
+                    @if (ragBook.chaptersMap.length > 0) {
+                      <label class="field">
+                        <span class="field__label">PDF Chapter Range (Optional)</span>
+                        <select
+                          [value]="configForm.controls.ragChapterOrder.value"
+                          (change)="onRagChapterSelect($any($event.target).value)"
+                        >
+                          <option value="">All chapters ({{ ragBook.totalPages }} pages)</option>
+                          @for (ch of ragBook.chaptersMap; track ch.chapterOrder) {
+                            <option [value]="ch.chapterOrder">
+                              Ch {{ ch.chapterOrder }}: {{ ch.title }} (p.{{ ch.startPage }}-{{
+                                ch.endPage
+                              }})
+                            </option>
+                          }
+                        </select>
+                      </label>
+                    }
+
+                    <div class="field-row field-row--2">
+                      <label class="field">
+                        <span class="field__label">From Page (Optional)</span>
+                        <input type="number" min="1" formControlName="ragPageStart" />
+                      </label>
+                      <label class="field">
+                        <span class="field__label">To Page (Optional)</span>
+                        <input type="number" min="1" formControlName="ragPageEnd" />
+                      </label>
+                    </div>
+                  }
+
+                  <label class="field">
+                    <span class="field__label">Concept / Topic Search Focus (Optional)</span>
+                    <input
+                      type="text"
+                      formControlName="ragQuery"
+                      data-testid="ai-rag-query"
+                      placeholder="e.g. Newton second law numericals, Ohm's law, વર્તુળાકાર ગતિ"
+                    />
+                  </label>
+                }
+              </div>
+            }
+
+            <label class="field">
+              <span class="field__label">Additional AI Prompt / Instructions (Optional)</span>
+              <textarea
+                rows="2"
+                formControlName="customPrompt"
+                data-testid="ai-custom-prompt"
+                placeholder="e.g. Focus on board numericals with step-by-step calculations and LaTeX formulas"
+              ></textarea>
+            </label>
+
+            <div class="bilingual-box">
+              <label class="toggle-row">
+                <input
+                  type="checkbox"
+                  data-testid="ai-bilingual-toggle"
+                  [checked]="includeBilingual()"
+                  (change)="toggleBilingual($any($event.target).checked)"
+                />
+                <span>
+                  Also generate linked
+                  <strong>{{ languageLabel(targetLanguage()) }}</strong> translation pairs
+                </span>
+              </label>
+
+              @if (includeBilingual()) {
+                <div class="bilingual-target">
+                  @if (mappingTarget()) {
+                    <span class="empty-note">Resolving target medium chapter…</span>
+                  } @else if (targetMappingNote(); as note) {
+                    <p class="mapping-note">{{ note }}</p>
+                  }
+
+                  <div class="field-row field-row--2">
+                    <label class="field">
+                      <span class="field__label">
+                        Target {{ languageLabel(targetLanguage()) }} Chapter
+                      </span>
+                      <select
+                        data-testid="ai-target-chapter-select"
+                        [value]="targetChapterId()"
+                        (change)="onTargetChapterChange($any($event.target).value)"
+                      >
+                        <option value="">Select target chapter</option>
+                        @for (ch of targetChapterOptions(); track ch.id) {
+                          <option [value]="ch.id">
+                            {{ ch.standardName }} · {{ ch.name }} ({{ chapterCount(ch.id) }})
+                          </option>
+                        }
+                      </select>
+                    </label>
+
+                    <label class="field">
+                      <span class="field__label">Target Topic (Optional)</span>
+                      <select
+                        data-testid="ai-target-topic-select"
+                        [value]="targetTopicId()"
+                        [disabled]="targetTopicsLoading() || targetChapterId() === ''"
+                        (change)="onTargetTopicChange($any($event.target).value)"
+                      >
+                        <option value="">None / Chapter-wide</option>
+                        @for (t of targetTopics(); track t.id) {
+                          <option [value]="t.id">{{ t.name }} ({{ topicCount(t.id) }})</option>
+                        }
+                      </select>
+                    </label>
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+
+          @if (generateError(); as err) {
+            <p class="action-error" role="alert" data-testid="ai-generate-error">
+              <app-icon name="alert-circle" />
+              <span>{{ err }}</span>
+            </p>
+          }
+
+          <div class="config-footer">
+            <span class="config-footer__hint">
+              Saved questions default to <strong>Inactive</strong> for teacher review.
+            </span>
+            <button
+              type="submit"
+              class="btn-primary"
+              data-testid="ai-generate-submit"
+              [disabled]="!canGenerate()"
+            >
+              <app-icon name="sparkles" />
+              <span>
+                {{
+                  generating()
+                    ? 'Generating with FreeLLMAPI…'
+                    : 'Generate ' + configForm.controls.count.value + ' Questions'
+                }}
+              </span>
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <section class="card workbench-card" data-testid="ai-workbench">
+        @if (generating()) {
+          <div class="state workbench-state" role="status">
+            <span class="spinner" aria-hidden="true"></span>
+            <h3>Generating {{ configForm.controls.count.value }} questions…</h3>
+            <p>
+              FreeLLMAPI is drafting {{ languageLabel(selectedLanguage()) }} questions with LaTeX
+              formatting and duplicate checks.
+            </p>
+          </div>
+        } @else if (!activeBatch()) {
+          <div class="state workbench-state">
+            <app-icon name="sparkles" class="empty-sparkles" />
+            <h3>Ready to generate questions</h3>
+            <p>
+              Choose your syllabus, question type (5 to 15), and mode on the left, then review and
+              edit drafts here before saving to Question Bank.
+            </p>
+          </div>
+        } @else {
+          @if (activeBatch(); as batch) {
+            <div class="workbench-head">
+              <div>
+                <h2>{{ batch.title }}</h2>
+                <p class="workbench-meta">
+                  {{ batch.mediumName }} · {{ batch.questionTypeName }} ·
+                  {{ batch.difficultyLevelName }} · Provider: {{ batch.provider }} ({{
+                    batch.model
+                  }})
+                </p>
+              </div>
+              <div class="workbench-counts">
+                <span class="pill pill--neutral">{{ batch.items.length }} generated</span>
+                <span class="pill pill--active">{{ savedDraftCount() }} saved</span>
+              </div>
+            </div>
+
+            <div class="workbench-toolbar">
+              <label class="toggle-row">
+                <input
+                  type="checkbox"
+                  data-testid="select-all-drafts"
+                  [checked]="
+                    pendingDrafts().length > 0 && selectedPendingCount() === pendingDrafts().length
+                  "
+                  [disabled]="pendingDrafts().length === 0"
+                  (change)="toggleSelectAll($any($event.target).checked)"
+                />
+                <span>
+                  Select all pending ({{ selectedPendingCount() }}/{{ pendingDrafts().length }})
+                </span>
+              </label>
+
+              @if (lastSavedQuestions().length > 0) {
+                <a
+                  class="btn-ghost"
+                  routerLink="/questions"
+                  data-testid="view-saved-questions-link"
+                >
+                  <app-icon name="arrow-right" />
+                  <span>Open Question Bank</span>
+                </a>
+              }
+            </div>
+
+            <div class="draft-list">
+              @for (item of drafts(); track item.draftId; let idx = $index) {
+                <article
+                  class="draft-card"
+                  [class.is-saved]="item.status === 'saved'"
+                  [attr.data-draft-id]="item.draftId"
+                >
+                  <header class="draft-card__head">
+                    <div class="draft-card__title">
+                      @if (item.status === 'pending') {
+                        <input
+                          type="checkbox"
+                          [checked]="item.selected"
+                          [attr.data-select-draft]="item.draftId"
+                          (change)="toggleSelect(item.draftId, $any($event.target).checked)"
+                        />
+                      }
+                      <span class="draft-index">Q{{ idx + 1 }}</span>
+                      @if (item.status === 'saved') {
+                        <span class="pill pill--inactive">Saved · Inactive</span>
+                      } @else {
+                        <span class="pill pill--neutral">Draft</span>
+                      }
+                      @if (item.duplicateWarning; as dup) {
+                        <span class="pill pill--warning" [pgTooltip]="dup"
+                          >Potential duplicate</span
+                        >
+                      }
+                      @if (item.sourcePage) {
+                        <span
+                          class="pill pill--citation"
+                          [pgTooltip]="item.sourceExcerpt || 'Grounded in textbook page'"
+                          data-testid="rag-page-citation"
+                        >
+                          PDF Page {{ item.sourcePage }}
+                        </span>
+                      }
+                    </div>
+
+                    @if (item.status === 'pending') {
+                      <div class="pg-action-group">
+                        <button
+                          type="button"
+                          class="pg-icon-btn pg-icon-btn--edit"
+                          aria-label="Edit draft"
+                          pgTooltip="Edit question inline"
+                          [attr.data-edit-draft]="item.draftId"
+                          (click)="toggleEdit(item.draftId)"
+                        >
+                          <app-icon name="edit" />
+                        </button>
+                        <button
+                          type="button"
+                          class="pg-icon-btn pg-icon-btn--restore"
+                          aria-label="Regenerate question"
+                          pgTooltip="Regenerate this question"
+                          [disabled]="regeneratingDraftId() === item.draftId"
+                          [attr.data-regenerate-draft]="item.draftId"
+                          (click)="regenerateItem(item.draftId)"
+                        >
+                          <app-icon name="rotate-cw" />
+                        </button>
+                      </div>
+                    } @else if (item.savedQuestionId) {
+                      <a
+                        class="btn-ghost btn-sm"
+                        [routerLink]="['/questions', item.savedQuestionId]"
+                      >
+                        View
+                      </a>
+                    }
+                  </header>
+
+                  @if (item.editing && item.status === 'pending') {
+                    <div class="draft-editor">
+                      <label class="field">
+                        <span class="field__label">Question text</span>
+                        <textarea
+                          rows="3"
+                          [value]="item.text"
+                          (input)="
+                            updateDraftField(item.draftId, 'text', $any($event.target).value)
+                          "
+                        ></textarea>
+                      </label>
+
+                      @if (item.options.length > 0) {
+                        <div class="draft-editor__options">
+                          <span class="field__label">Options (select correct key)</span>
+                          @for (opt of item.options; track $index; let oIdx = $index) {
+                            <div class="option-edit-row">
+                              <input
+                                type="radio"
+                                [name]="'correct-' + item.draftId"
+                                [checked]="opt.isCorrect"
+                                (change)="markDraftOptionCorrect(item.draftId, oIdx)"
+                              />
+                              <span class="opt-key">{{ opt.key }}</span>
+                              <input
+                                type="text"
+                                [value]="opt.text"
+                                (input)="
+                                  updateDraftOptionText(
+                                    item.draftId,
+                                    oIdx,
+                                    $any($event.target).value
+                                  )
+                                "
+                              />
+                            </div>
+                          }
+                        </div>
+                      }
+
+                      <div class="field-row field-row--2">
+                        <label class="field">
+                          <span class="field__label">Answer</span>
+                          <input
+                            type="text"
+                            [value]="item.answer"
+                            (input)="
+                              updateDraftField(item.draftId, 'answer', $any($event.target).value)
+                            "
+                          />
+                        </label>
+                        <label class="field">
+                          <span class="field__label">Tags (comma separated)</span>
+                          <input
+                            type="text"
+                            [value]="item.tagsText"
+                            (input)="
+                              updateDraftField(item.draftId, 'tagsText', $any($event.target).value)
+                            "
+                          />
+                        </label>
+                      </div>
+
+                      <label class="field">
+                        <span class="field__label">Explanation</span>
+                        <textarea
+                          rows="2"
+                          [value]="item.explanation"
+                          (input)="
+                            updateDraftField(item.draftId, 'explanation', $any($event.target).value)
+                          "
+                        ></textarea>
+                      </label>
+
+                      @if (item.translated; as tr) {
+                        <div class="translated-editor">
+                          <span class="field__label">
+                            {{ languageLabel(targetLanguage()) }} Translation
+                          </span>
+                          <textarea
+                            rows="2"
+                            [value]="tr.text"
+                            (input)="
+                              updateTranslatedField(item.draftId, 'text', $any($event.target).value)
+                            "
+                          ></textarea>
+                          @if (tr.options.length > 0) {
+                            @for (tOpt of tr.options; track $index; let tIdx = $index) {
+                              <div class="option-edit-row">
+                                <span class="opt-key">{{ tOpt.key }}</span>
+                                <input
+                                  type="text"
+                                  [value]="tOpt.text"
+                                  (input)="
+                                    updateTranslatedOptionText(
+                                      item.draftId,
+                                      tIdx,
+                                      $any($event.target).value
+                                    )
+                                  "
+                                />
+                              </div>
+                            }
+                          }
+                          <input
+                            type="text"
+                            placeholder="Translated answer"
+                            [value]="tr.answer"
+                            (input)="
+                              updateTranslatedField(
+                                item.draftId,
+                                'answer',
+                                $any($event.target).value
+                              )
+                            "
+                          />
+                        </div>
+                      }
+                    </div>
+                  } @else {
+                    <div class="draft-preview">
+                      <p class="draft-prompt">
+                        <app-math-content [content]="item.text" />
+                      </p>
+
+                      @if (item.options.length > 0) {
+                        <ol class="draft-options">
+                          @for (opt of item.options; track $index) {
+                            <li [class.is-correct]="opt.isCorrect">
+                              <span class="opt-key">{{ opt.key }}</span>
+                              <span class="opt-text">
+                                <app-math-content [content]="opt.text" align="left" />
+                              </span>
+                            </li>
+                          }
+                        </ol>
+                      }
+
+                      <div class="draft-meta-block">
+                        <div>
+                          <strong>Answer:</strong>
+                          <app-math-content [content]="item.answer" />
+                        </div>
+                        @if (item.explanation !== '') {
+                          <div>
+                            <strong>Explanation:</strong>
+                            <app-math-content [content]="item.explanation" />
+                          </div>
+                        }
+                        @if (parseTags(item.tagsText).length > 0) {
+                          <div class="draft-tags">
+                            @for (tag of parseTags(item.tagsText); track tag) {
+                              <span class="tag-chip">#{{ tag }}</span>
+                            }
+                          </div>
+                        }
+                      </div>
+
+                      @if (item.translated; as tr) {
+                        <div class="draft-translation">
+                          <span class="draft-translation__label">
+                            {{ languageLabel(targetLanguage()) }} Draft
+                          </span>
+                          <p class="draft-prompt">
+                            <app-math-content [content]="tr.text" />
+                          </p>
+                          @if (tr.options.length > 0) {
+                            <ol class="draft-options">
+                              @for (tOpt of tr.options; track $index) {
+                                <li [class.is-correct]="item.options[$index]?.isCorrect">
+                                  <span class="opt-key">{{ tOpt.key }}</span>
+                                  <span class="opt-text">
+                                    <app-math-content [content]="tOpt.text" align="left" />
+                                  </span>
+                                </li>
+                              }
+                            </ol>
+                          }
+                          <div class="draft-meta-block">
+                            <div>
+                              <strong>Answer:</strong>
+                              <app-math-content [content]="tr.answer" />
+                            </div>
+                          </div>
+                        </div>
+                      }
+                    </div>
+                  }
+                </article>
+              }
+            </div>
+
+            @if (saveError(); as err) {
+              <p class="action-error" role="alert">
+                <app-icon name="alert-circle" />
+                <span>{{ err }}</span>
+              </p>
+            }
+
+            <footer class="save-bar">
+              <div class="save-bar__controls">
+                <label class="save-field">
+                  <span>Save status</span>
+                  <select
+                    data-testid="ai-save-status"
+                    [value]="saveStatus()"
+                    (change)="saveStatus.set($any($event.target).value)"
+                  >
+                    <option value="inactive">Inactive (Default review)</option>
+                    <option value="active">Active (Publish immediately)</option>
+                  </select>
+                </label>
+
+                <label class="save-field">
+                  <span>Source label</span>
+                  <input
+                    type="text"
+                    [value]="saveSource()"
+                    (input)="saveSource.set($any($event.target).value)"
+                  />
+                </label>
+              </div>
+
+              <button
+                type="button"
+                class="btn-primary"
+                data-testid="save-selected-drafts"
+                [disabled]="saving() || selectedPendingCount() === 0"
+                (click)="saveSelected()"
+              >
+                <app-icon name="check" />
+                <span>
+                  {{
+                    saving()
+                      ? 'Saving to Question Bank…'
+                      : 'Save ' + selectedPendingCount() + ' to Question Bank'
+                  }}
+                </span>
+              </button>
+            </footer>
+          }
+        }
+      </section>
+    </div>
+  }
+</section>

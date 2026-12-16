@@ -10,6 +10,7 @@ import type {
   SchoolUsersQuery,
   SchoolUserStatus,
   StudentImportResult,
+  UpdateStudentSubjectsRequest,
   UpdateUserRequest,
 } from './school-users.types';
 
@@ -31,6 +32,14 @@ export class SchoolUsersService {
 
     if (query.status) {
       params = params.set('status', query.status);
+    }
+
+    if (query.mediumId) {
+      params = params.set('mediumId', query.mediumId);
+    }
+
+    if (query.standardId) {
+      params = params.set('standardId', query.standardId);
     }
 
     if (query.page !== undefined) {
@@ -66,6 +75,10 @@ export class SchoolUsersService {
 
   updateStatus(id: string, status: SchoolUserStatus): Observable<SchoolUserRecord> {
     return this.http.patch<SchoolUserRecord>(`${this.baseUrl}/${id}/status`, { status });
+  }
+
+  updateSubjects(id: string, payload: UpdateStudentSubjectsRequest): Observable<SchoolUserRecord> {
+    return this.http.patch<SchoolUserRecord>(`${this.baseUrl}/${id}/subjects`, payload);
   }
 
   resetPassword(id: string): Observable<GeneratedCredentials> {
